@@ -49,6 +49,18 @@ public final class SolarSystem {
      */
     public static final double SUN_RADIUS_RATIO = 2.0;
     /**
+     * The Nether (Dec 5): a planet in Venus's place, minecraft:the_nether made round (user: open
+     * surface, the Overworld's size and gravity, Overworld-like air, no portals). Inside the
+     * Overworld's orbit at a third of its distance: further out and the two spheres of influence
+     * would overlap (each is about 0.44 of its orbit's radius round this light Sun). Its year is
+     * about 0.19 Overworld years; a transfer window from the Overworld opens NETHER_FIRST_WINDOW
+     * seconds into a new world.
+     */
+    public static final double NETHER_GRAVITY = OVERWORLD_GRAVITY;
+    public static final double NETHER_DISTANCE_RATIO = 0.33;
+    public static final double NETHER_SOLAR_DAY = 1200.0;
+    public static final double NETHER_FIRST_WINDOW = 2400.0;
+    /**
      * The Sun's surface gravity in Overworld gravities (Dec 5): one gravity everywhere, in space and
      * on its surface (dimension_physics/sun.json 22 m/s^2, Planets.SUN 2.0). Was a real mass of
      * 700 GM_e for orbits (175 g at the surface) capped to 2 g in its dimension, which needed the
@@ -130,7 +142,7 @@ public final class SolarSystem {
     }
 
     public final double circumference;
-    public final Body sun, overworld, moon, mars;
+    public final Body sun, overworld, moon, mars, nether;
     private final List<Body> all;
 
     private SolarSystem(double circumference, double gEarth, double gMoon) {
@@ -166,7 +178,18 @@ public final class SolarSystem {
         double uR0 = Math.PI + nE * MARS_FIRST_WINDOW + lead - nR * MARS_FIRST_WINDOW;
         double spinR = 2 * Math.PI / MARS_SOLAR_DAY + nR;
         mars = new Body("Mars", sun, muR, rr, MARS_GRAVITY, new Circular(aR, nR, uR0, Rot.IDENTITY), Rot.IDENTITY, spinR, 0);
-        all = List.of(sun, overworld, moon, mars);
+        // the Nether (Dec 5), in Venus's place: the Overworld's size and gravity, inside its orbit. As
+        // far out as it can be with the two spheres of influence well apart (0.39 would touch)
+        double muN = NETHER_GRAVITY * re * re;
+        double aN = NETHER_DISTANCE_RATIO * aE;
+        double nN = Math.sqrt((muS + muN) / (aN * aN * aN));
+        double aTN = 0.5 * (aE + aN);
+        double tTN = Math.PI * Math.sqrt(aTN * aTN * aTN / muS);
+        double leadN = Math.PI - nN * tTN;
+        double uN0 = Math.PI + nE * NETHER_FIRST_WINDOW + leadN - nN * NETHER_FIRST_WINDOW;
+        double spinN = 2 * Math.PI / NETHER_SOLAR_DAY + nN;
+        nether = new Body("Nether", sun, muN, re, NETHER_GRAVITY, new Circular(aN, nN, uN0, Rot.IDENTITY), Rot.IDENTITY, spinN, 0);
+        all = List.of(sun, overworld, moon, mars, nether);
     }
 
     public static SolarSystem of(double overworldCircumference) {

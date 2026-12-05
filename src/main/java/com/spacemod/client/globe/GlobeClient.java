@@ -368,8 +368,11 @@ public final class GlobeClient {
         String moonBiome = holder.unwrapKey().filter(k -> k.location().getNamespace().equals(com.spacemod.SpaceMod.MODID)
                 && (k.location().getPath().startsWith("moon") || k.location().getPath().startsWith("mars")
                         || k.location().getPath().startsWith("sun"))).map(k -> k.location().getPath()).orElse(null);
-        if (moonBiome != null && moonBiome.startsWith("sun") && h < sea) {
-            rgb = 0xFF7A18; // the lava between the plates (Nov 30)
+        // the Nether (Dec 5): its vanilla biomes, under lava seas
+        if (moonBiome == null && com.spacemod.planet.Planets.isNether(planet.dimension()))
+            moonBiome = holder.unwrapKey().map(k -> "nether:" + k.location().getPath()).orElse("nether:");
+        if (moonBiome != null && (moonBiome.startsWith("sun") || moonBiome.startsWith("nether:")) && h < sea) {
+            rgb = moonBiome.startsWith("sun") ? 0xFF7A18 : 0xD8601C; // the lava between the plates (Nov 30); the Nether's lava seas
         } else if (moonBiome != null) {
             // no water: dark maria, bright highlands (the two Moon biomes, as the surface rule paints
             // them); Mars: rust highlands, darker lowlands, white polar caps
@@ -381,6 +384,11 @@ public final class GlobeClient {
                 case "sun_photosphere" -> 0xD8501A;
                 case "sun_spot" -> 0x3C2A22;
                 case "sun_faculae" -> 0xFFD27A;
+                case "nether:crimson_forest" -> 0x8E2222;
+                case "nether:warped_forest" -> 0x1F6F6A;
+                case "nether:soul_sand_valley" -> 0x5C4838;
+                case "nether:basalt_deltas" -> 0x4A494F;
+                case "nether:nether_wastes" -> 0x6F302C;
                 default -> 0xAAA9A5;
             };
             int hw = fl.heights[j * res + Math.max(0, i - 1)], he = fl.heights[j * res + Math.min(res - 1, i + 1)];

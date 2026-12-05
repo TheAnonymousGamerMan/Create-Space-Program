@@ -42,5 +42,8 @@ public final class MoonEffects extends DimensionSpecialEffects {
         e.register(SpaceMod.id("mars"), new MoonEffects());
         // the Sun (Nov 30): the same; its glowing orange sky and fog come from its biomes
         e.register(SpaceMod.id("sun"), new MoonEffects());
+        // the Nether (Dec 5): an Overworld-like sky with air (sunrise glow, fog by brightness) but no
+        // vanilla clouds; its red fog comes from the nether biomes
+        e.register(SpaceMod.id("nether"), new NetherEffects());
     }
 }

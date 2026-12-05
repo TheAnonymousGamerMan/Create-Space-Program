@@ -55,6 +55,9 @@ public final class PlanetDensityFunctions {
         TYPES.register("moon_mare", () -> MoonTerrain.Mare.MAP_CODEC);
         TYPES.register("mars_height", () -> MarsTerrain.MAP_CODEC);
         TYPES.register("mars_climate", () -> MarsTerrain.Climate.MAP_CODEC);
+        TYPES.register("nether_height", () -> NetherTerrain.MAP_CODEC);
+        TYPES.register("nether_climate", () -> NetherTerrain.Climate.MAP_CODEC);
+        TYPES.register("nether_humidity", () -> NetherTerrain.Humidity.MAP_CODEC);
         TYPES.register("sun_height", () -> SunTerrain.MAP_CODEC);
         TYPES.register("sun_climate", () -> SunTerrain.Climate.MAP_CODEC);
     }
@@ -69,14 +72,14 @@ public final class PlanetDensityFunctions {
      * A circumference in blocks (256 and up), or a negative n for "the Overworld's divided by -n"
      * (the Moon's settings say -2: its size follows the world's Overworld size, chosen per world).
      */
-    private static final Codec<Integer> CIRCUMFERENCE = Codec.INT.validate(c -> c >= 256 && c <= (1 << 24) || c <= -1 && c >= -64 || c >= 2 && c <= 16
+    private static final Codec<Integer> CIRCUMFERENCE = Codec.INT.validate(c -> c >= 256 && c <= (1 << 24) || c <= -1 && c >= -64 || c >= 1 && c <= 16
             ? com.mojang.serialization.DataResult.success(c)
-            : com.mojang.serialization.DataResult.error(() -> "circumference must be 256.." + (1 << 24) + ", -1..-64 (a fraction of the Overworld's) or 2..16 (a multiple of it)"));
+            : com.mojang.serialization.DataResult.error(() -> "circumference must be 256.." + (1 << 24) + ", -1..-64 (a fraction of the Overworld's) or 1..16 (a multiple of it)"));
 
     /** A circumference as written in JSON, resolved (see {@link #CIRCUMFERENCE}). */
     public static int resolve(int c) {
         if (c > 16) return c;
-        if (c > 0) { // a multiple of the Overworld's (the Sun: 2, Nov 30)
+        if (c > 0) { // a multiple of the Overworld's (the Sun: 2, Nov 30; the Nether: 1, Dec 5)
             int ow = com.spacemod.planet.Planets.get(net.minecraft.world.level.Level.OVERWORLD).circumference();
             if (ow <= 0) ow = 16384;
             return ow * c;

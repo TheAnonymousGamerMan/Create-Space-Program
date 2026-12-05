@@ -51,8 +51,22 @@ public final class Planets {
     public static final Planet SUN = new Planet("Sun",
             ResourceKey.create(Registries.DIMENSION, SpaceMod.id("sun")), 2.0, 32768);
 
+    /**
+     * The Nether (Dec 5): minecraft:the_nether made a round planet in Venus's place, with an open
+     * surface (no bedrock roof), the Overworld's size (terrain settings say 1) and gravity,
+     * Overworld-like air, nether biomes and lava seas, nether rules (ultrawarm). Nether portals
+     * are off (NetherRules): ships are the way there. Worlds made before this keep their old flat
+     * Nether, which stays out of the solar system (not round, so no landing).
+     */
+    public static final Planet NETHER = new Planet("Nether", Level.NETHER, 1.0, 16384);
+
     /** Overworld first: the others' sizes are fractions or multiples of its size (PlanetSizes.configure). */
-    public static final List<Planet> ALL = List.of(OVERWORLD, MOON, MARS, SUN);
+    public static final List<Planet> ALL = List.of(OVERWORLD, MOON, MARS, SUN, NETHER);
+
+    /** The Nether's dimension (round in worlds made since Dec 5). */
+    public static boolean isNether(@Nullable ResourceKey<Level> dimension) {
+        return Level.NETHER.equals(dimension);
+    }
 
     /** The Sun's surface dimension. */
     public static boolean isSun(@Nullable ResourceKey<Level> dimension) {
@@ -68,7 +82,8 @@ public final class Planets {
 
     /** Worlds without seas: no water underlay on the globe, no ocean colours (the Moon, Mars). */
     public static boolean dry(ResourceKey<Level> dimension) {
-        return dimension.equals(MOON.dimension()) || dimension.equals(MARS.dimension()) || dimension.equals(SUN.dimension());
+        return dimension.equals(MOON.dimension()) || dimension.equals(MARS.dimension()) || dimension.equals(SUN.dimension())
+                || dimension.equals(NETHER.dimension()); // the Nether's seas are lava
     }
 
     /**
@@ -76,7 +91,7 @@ public final class Planets {
      * The drag model's numbers are Atmosphere's (FlightConfig).
      */
     public static boolean hasAir(ResourceKey<Level> dimension) {
-        return dimension.equals(OVERWORLD.dimension()) || dimension.equals(MARS.dimension());
+        return dimension.equals(OVERWORLD.dimension()) || dimension.equals(MARS.dimension()) || dimension.equals(NETHER.dimension());
     }
 
     /** Whether the weather simulation (water clouds, rain, storms) runs on a planet: the Overworld only. */

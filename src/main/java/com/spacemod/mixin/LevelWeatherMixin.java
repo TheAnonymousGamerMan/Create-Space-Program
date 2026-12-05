@@ -33,7 +33,9 @@ public abstract class LevelWeatherMixin {
     private boolean spacemod$airless() {
         var id = ((Level) (Object) this).dimension().location();
         // Mars too: air, but no water weather (Nov 30)
-        return id.equals(SpaceMod.id("space")) || id.equals(SpaceMod.id("moon")) || id.equals(SpaceMod.id("mars")) || id.equals(SpaceMod.id("sun"));
+        // the Nether too (Dec 5): air, but no rain (it has sky light now, so vanilla would run weather there)
+        return id.equals(SpaceMod.id("space")) || id.equals(SpaceMod.id("moon")) || id.equals(SpaceMod.id("mars")) || id.equals(SpaceMod.id("sun"))
+                || id.equals(net.minecraft.world.level.Level.NETHER.location());
     }
 
     @Inject(method = "getRainLevel", at = @At("HEAD"), cancellable = true)

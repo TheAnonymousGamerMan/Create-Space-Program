@@ -48,7 +48,8 @@ public final class Atmosphere {
     /** The air of a solar-system body by name (as SolarSystem names them). */
     public static Air of(String bodyName) {
         try {
-            if ("Overworld".equals(bodyName))
+            // the Nether (Dec 5): air like the Overworld's (user)
+            if ("Overworld".equals(bodyName) || "Nether".equals(bodyName))
                 return new Air(FlightConfig.OVERWORLD_AIR_DENSITY.get(), FlightConfig.OVERWORLD_SCALE_HEIGHT.get(), FlightConfig.OVERWORLD_AIR_CEILING.get());
             if ("Moon".equals(bodyName))
                 return new Air(FlightConfig.MOON_AIR_DENSITY.get(), FlightConfig.MOON_SCALE_HEIGHT.get(), FlightConfig.MOON_AIR_CEILING.get());

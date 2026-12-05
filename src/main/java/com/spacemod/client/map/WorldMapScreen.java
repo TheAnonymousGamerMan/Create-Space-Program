@@ -751,7 +751,7 @@ public final class WorldMapScreen extends Screen {
             if (behindHome && Math.hypot(sx - cx, sy - cy) + r < homeR) continue; // fully hidden
             if (b.parent == null && !behindHome) glow(g, sx, sy, Math.max(r, 2.5), Math.max(r * 1.35, 9), 0xFFB040, 0.6F); // the Sun shines (Dec 5)
             if (r < 2.5) {
-                int col = b.parent == null ? 0xFFFFF2C0 : b.name.equals("Moon") ? 0xFFB8B8B8 : b.name.equals("Mars") ? 0xFFD0603A : 0xFF5C8CFF;
+                int col = b.parent == null ? 0xFFFFF2C0 : b.name.equals("Moon") ? 0xFFB8B8B8 : b.name.equals("Mars") ? 0xFFD0603A : b.name.equals("Nether") ? 0xFFB02A1E : 0xFF5C8CFF;
                 int d = b.parent == null ? 3 : 2;
                 g.fill((int) sx - d, (int) sy - d, (int) sx + d + 1, (int) sy + d + 1, col);
             } else {
@@ -1424,7 +1424,7 @@ public final class WorldMapScreen extends Screen {
         String home = homeBody().name;
         com.spacemod.flight.FlightNet.Telemetry tel = com.spacemod.client.flight.FlightClient.latestTelemetry();
         java.util.List<String[]> items = new java.util.ArrayList<>();
-        for (String b : new String[]{"Moon", "Mars", "Overworld"}) {
+        for (String b : new String[]{"Moon", "Mars", "Nether", "Overworld"}) {
             if (b.equals(home) || (home.equals("Sun") && b.equals("Moon"))) continue; // round the Sun: the planets only
             items.add(new String[]{"Plan to " + b, "plan:" + b});
         }

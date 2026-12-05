@@ -9,7 +9,8 @@ import java.util.List;
  * coasts (SolarSystem.coast), aimed at a periapsis a chosen height above the target. Pure maths.
  *
  * Two cases:
- *  - the target goes round the same parent as home (Overworld -> Mars, both round the Sun): the
+ *  - the target goes round the same parent as home (Overworld -> Mars, both round the Sun; or in
+ *    to the Nether, leaving against home's motion, Dec 5): the
  *    burn leaves home's sphere of influence on a hyperbola whose excess speed carries the craft
  *    into a Hohmann transfer, at the next transfer window (SolarSystem.nextHohmann). The node goes
  *    where the escape hyperbola points the right way, one escape time before the window;
@@ -90,8 +91,9 @@ public final class TransferPlanner {
             for (int i = 0; i <= nScan; i++) {
                 double tl = first + syn * i / nScan;
                 D3 vh0 = home.velocity(tl);
-                SolarSystem.State s0 = new SolarSystem.State(tl, home.position(tl).add(vh0.normalize().scale(home.soi)),
-                        vh0.add(vh0.normalize().scale(vLeave)), home.parent);
+                D3 way = vh0.normalize().scale(x.outward()); // inward (to the Nether, Dec 5): against home's motion
+                SolarSystem.State s0 = new SolarSystem.State(tl, home.position(tl).add(way.scale(home.soi)),
+                        vh0.add(way.scale(vLeave)), home.parent);
                 d[i] = x.closest(s0, s0.t() + x.horizon());
             }
             // the three best local minima (the earliest good one is usually the first window)
@@ -144,7 +146,7 @@ public final class TransferPlanner {
         // inclined parking orbits work too); a moon: a vis-viva prograde burn up to its distance
         double best = Double.POSITIVE_INFINITY;
         double[] p = {from, 0, 0, 0};
-        D3 out = Double.isFinite(windowTime) ? x.home.velocity(windowTime).normalize() : null;
+        D3 out = Double.isFinite(windowTime) ? x.home.velocity(windowTime).normalize().scale(x.outward()) : null;
         x.dvRef = Math.max(1, Math.abs(guessPrograde(x, from)));
         for (int i = 0; i <= steps; i++) {
             double tb = from + (to - from) * i / steps;
@@ -348,6 +350,11 @@ public final class TransferPlanner {
         double vInf; // planned excess speed leaving home (siblings)
         double dvRef = 1; // the size of a plain burn there, to weigh delta-v against a miss
         boolean fromParent; // a transfer from an orbit round the Sun to a planet (not a correction)
+
+        /** +1 to a sibling further out (leave along home's motion), -1 to one further in (Dec 5: the Nether). */
+        double outward() {
+            return target.orbit != null && home.orbit != null && target.parent == home.parent && target.orbit.a() < home.orbit.a() ? -1 : 1;
+        }
 
         /** The stand-in score: a miss well inside the target's sphere of influence is as good as a hit; then the cheapest. */
         double scoreMiss(double[] q) {

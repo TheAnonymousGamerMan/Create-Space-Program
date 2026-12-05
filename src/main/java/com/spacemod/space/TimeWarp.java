@@ -319,13 +319,13 @@ public final class TimeWarp {
         if (c == null || c.latest == null) return "Your ship has no orbit yet (it needs a Flight Computer, and a moment).";
         SolarSystem sys = Celestial.system();
         SolarSystem.Body target = sys.byName(targetName);
-        if (target == null || target == sys.sun) return "Unknown destination: " + targetName + " (moon, mars, overworld).";
+        if (target == null || target == sys.sun) return "Unknown destination: " + targetName + " (moon, mars, nether, overworld).";
         SolarSystem.Body home = SpaceBubbles.isSpace(p.serverLevel()) ? sys.byName(c.spaceRef) : Celestial.bodyOf(p.serverLevel().dimension());
         if (home == null) return "Where are you? (no reference body)";
         // from the Sun's own dimension too (Dec 5): its gravity is the same as in space now, so the
         // ship's state there is already an orbit round the Sun (it was refused while speeds were scaled)
         if (home == sys.sun && target.parent != sys.sun)
-            return "From round the Sun, plan to a planet (mars, overworld); the " + target.name + " comes after the " + target.parent.name + ".";
+            return "From round the Sun, plan to a planet (mars, nether, overworld); the " + target.name + " comes after the " + target.parent.name + ".";
         double t = c.latestTime;
         D3 r = c.latest.r(), v = c.latest.v();
         double aim = Double.isFinite(aimAlt) ? aimAlt : HandOff.dimensionOf(target) != null ? HandOff.hUp(target) + 100 : 300;
@@ -390,7 +390,7 @@ public final class TimeWarp {
                                 .executes(c -> say(c, request(c.getSource().getPlayerOrException(), snap(DoubleArgumentType.getDouble(c, "rate")), "", 0)))))
                 .then(Commands.literal("plan")
                         .then(Commands.argument("body", StringArgumentType.word())
-                                .suggests((c, b) -> { b.suggest("mars"); b.suggest("moon"); b.suggest("overworld"); return b.buildFuture(); })
+                                .suggests((c, b) -> { b.suggest("mars"); b.suggest("nether"); b.suggest("moon"); b.suggest("overworld"); return b.buildFuture(); })
                                 .executes(c -> say(c, plan(c.getSource().getPlayerOrException(), StringArgumentType.getString(c, "body"), Double.NaN)))
                                 .then(Commands.argument("periapsis", DoubleArgumentType.doubleArg(0, 1e6))
                                         .executes(c -> say(c, plan(c.getSource().getPlayerOrException(), StringArgumentType.getString(c, "body"),

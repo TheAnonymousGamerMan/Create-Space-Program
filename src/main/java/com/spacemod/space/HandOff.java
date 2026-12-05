@@ -120,7 +120,9 @@ public final class HandOff {
 
     @Nullable
     public static ResourceKey<Level> dimensionOf(SolarSystem.Body b) {
-        return Planets.dimensionNamed(b.name);
+        ResourceKey<Level> d = Planets.dimensionNamed(b.name);
+        // only a round one (Dec 5: a world made before the Nether became a planet keeps its flat Nether)
+        return d != null && Planets.round(d) != null ? d : null;
     }
 
     /** Planet dimension, every tick for each spacecraft: its inertial state in the planet frame. */

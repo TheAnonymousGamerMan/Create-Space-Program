@@ -1,0 +1,21 @@
+ok   subsolar point: elevation 90.000, solar time 12.00 h
+ok   opposite side: elevation -90.000, solar time 0.00 h
+ok   90 deg west of the subsolar point: elevation 0.000, morning true, 6.00 h, timeOfDay 0.750
+ok   90 deg east: elevation 0.000, morning false, 18.00 h, timeOfDay 0.250
+ok   latitude 45 at local noon: elevation 45.00 (expect 45), sun towards the equator side
+ok   latitude 80 at local noon: elevation 10.00 (expect 10), sun towards the equator side
+ok   latitude 89 at local noon: elevation 1.00 (expect 1), sun towards the equator side
+ok   latitude -60 at local noon: elevation 30.00 (expect 30), sun towards the equator side
+ok   30N over one day: elevation from -60.0 to 60.0 (expect -60..60)
+ok   same place, one solar day later: same sun
+     height    0 m: geometric elevation -10.0 deg, horizon dip 0.0 deg, apparent -10.0 deg -> in the planet's shadow, timeOfDay 0.278
+     height  100 m: geometric elevation -10.0 deg, horizon dip 29.9 deg, apparent 19.9 deg -> sunlit, timeOfDay 0.278
+     height  300 m: geometric elevation -10.0 deg, horizon dip 46.8 deg, apparent 36.8 deg -> sunlit, timeOfDay 0.278
+     height 1000 m: geometric elevation -10.0 deg, horizon dip 66.8 deg, apparent 56.8 deg -> sunlit, timeOfDay 0.278
+ok   globe lighting (sun . surface normal) = sine of the sky's sun elevation everywhere, incl. turned faces/corners: worst 1.1e-16
+ok   sun direction in your sky maps back to the same sun direction on the planet (all charts)
+ok   across face edges (1.2 blocks apart, two charts): sun elevation continuous within 0.1 deg
+     moon phase at each noon for 9 days: 7 0 1 2 3 4 5 6 7 
+ok   no year yet: sidereal rotation = one turn per 1200 s (the physics' rate)
+ok   with a 20-day year the sidereal day would be 1142.9 s
+all passed

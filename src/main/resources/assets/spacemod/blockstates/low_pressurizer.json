@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "spacemod:block/low_pressurizer" }
+  }
+}

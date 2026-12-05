@@ -1,0 +1,136 @@
+    // ------------------------------------------------------------------ focused planet, drawn like the home map
+
+    private DynamicTexture focusTex;
+    private ResourceLocation focusId;
+    private int focusTexW, focusTexH, focusVersion = -1;
+    private String focusKey = "";
+    private long focusMovedAt, focusDrawnAt;
+    private boolean focusCoarse;
+
+    private void releaseFocusTexture() {
+        if (focusId != null) Minecraft.getInstance().getTextureManager().release(focusId);
+        focusId = null;
+        focusTex = null;
+    }
+
+    /**
+     * The focused planet (not the one you are on) drawn per pixel from its real map colours
+     * (RemoteMap: the server's pregen survey at 16, 4 or 1 block a pixel, whichever the zoom
+     * needs), lit by the Sun; where no survey data has come yet, its sky picture. Redrawn when
+     * the view moves (coarsely while it is moving), when map data arrives, and as it turns.
+     */
+    private void drawFocusRaster(GuiGraphics g, com.spacemod.orbit.SolarSystem.Body b,
+                                 net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dim,
+                                 double sx, double sy, double r, double[] sun, double t) {
+        Planet p = Planets.round(dim);
+        if (p == null) {
+            drawSphere(g, b, sx, sy, r, sun, t, 0);
+            return;
+        }
+        var window = Minecraft.getInstance().getWindow();
+        int W = Math.max(16, window.getWidth()), H = Math.max(16, window.getHeight());
+        if (focusTex == null || W != focusTexW || H != focusTexH) {
+            releaseFocusTexture();
+            focusTexW = W;
+            focusTexH = H;
+            focusTex = new DynamicTexture(new NativeImage(W, H, true));
+            focusId = Minecraft.getInstance().getTextureManager().register("spacemod_worldmap_focus", focusTex);
+            focusKey = "";
+        }
+        RemoteMap remote = RemoteMap.of(dim);
+        long now = System.currentTimeMillis();
+        String key = b.name + "/" + sysLat + "/" + sysLon + "/" + scale + "/" + width + "/" + height;
+        boolean moved = !key.equals(focusKey);
+        if (moved) {
+            focusKey = key;
+            focusMovedAt = now;
+        }
+        boolean settling = now - focusMovedAt < 150;
+        boolean redraw = moved || (focusCoarse && !settling) || now - focusDrawnAt > 500
+                || (remote.version != focusVersion && now - focusDrawnAt > 120);
+        if (redraw) {
+            int step = settling ? 3 : 1;
+            fillFocus(focusTex.getPixels(), remote, p, dim, sx, sy, r, sun, t, step);
+            focusTex.upload();
+            focusVersion = remote.version;
+            focusDrawnAt = now;
+            focusCoarse = step > 1;
+        }
+        remote.pump();
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
+        g.pose().pushPose();
+        g.pose().scale(width / (float) W, height / (float) H, 1);
+        g.blit(focusId, 0, 0, 0, 0, W, H, W, H);
+        g.pose().popPose();
+        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+    }
+
+    private void fillFocus(NativeImage img, RemoteMap remote, Planet p,
+                           net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dim,
+                           double sx, double sy, double r, double[] sun, double t, int step) {
+        int W = img.getWidth(), H = img.getHeight();
+        img.fillRect(0, 0, W, H, 0);
+        remote.beginFill();
+        double gpx = width / (double) W; // GUI px per window pixel
+        // view axes -> the planet's body-fixed frame (one rotation for the whole picture)
+        com.spacemod.orbit.D3 ax = com.spacemod.orbit.Celestial.canonicalToBody(dim, unview(1, 0, 0, t), t);
+        com.spacemod.orbit.D3 ay = com.spacemod.orbit.Celestial.canonicalToBody(dim, unview(0, 1, 0, t), t);
+        com.spacemod.orbit.D3 az = com.spacemod.orbit.Celestial.canonicalToBody(dim, unview(0, 0, 1, t), t);
+        CubeSphere sph = CubeSphere.of(p.circumference());
+        double bpp = scale * gpx; // blocks per window pixel
+        int level = bpp <= 1.5 ? 1 : bpp <= 6 ? 4 : 16;
+        com.spacemod.client.sky.SkyTextures.Tex sky = com.spacemod.client.sky.SkyTextures.get(dim);
+        boolean overworld = dim.equals(net.minecraft.world.level.Level.OVERWORLD);
+        int fallback = overworld ? 0x3C64B4 : 0x9C9B97;
+        int x0 = Math.max(0, (int) Math.floor((sx - r) / gpx)), x1 = Math.min(W, (int) Math.ceil((sx + r) / gpx) + 1);
+        int y0 = Math.max(0, (int) Math.floor((sy - r) / gpx)), y1 = Math.min(H, (int) Math.ceil((sy + r) / gpx) + 1);
+        if (x0 >= x1 || y0 >= y1) return;
+        int rows = (y1 - y0 + step - 1) / step;
+        int parts = Math.max(1, Math.min(rows, POOL.getParallelism() * 3));
+        java.util.List<java.util.concurrent.Callable<Void>> tasks = new java.util.ArrayList<>(parts);
+        for (int q = 0; q < parts; q++) {
+            int ra = y0 + (int) ((long) rows * q / parts) * step, rb = y0 + (int) ((long) rows * (q + 1) / parts) * step;
+            tasks.add(() -> {
+                for (int j = ra; j < Math.min(rb, y1); j += step) {
+                    double v = -((j + step * 0.5) * gpx - sy) / r;
+                    for (int i = x0; i < x1; i += step) {
+                        double u = ((i + step * 0.5) * gpx - sx) / r;
+                        double rr = u * u + v * v;
+                        if (rr > 1) continue;
+                        double nz = Math.sqrt(1 - rr);
+                        double px = ax.x() * u + ay.x() * v + az.x() * nz;
+                        double py = ax.y() * u + ay.y() * v + az.y() * nz;
+                        double pz = ax.z() * u + ay.z() * v + az.z() * nz;
+                        V3 pv = new V3(px, py, pz);
+                        Face face = sph.faceOf(pv);
+                        int bx = (int) Math.floor(sph.wrapX(sph.x(face, pv))), bz = (int) Math.floor(sph.z(face, pv));
+                        int c = remote.colour(bx, bz, level);
+                        if (c == 0) c = com.spacemod.client.sky.SkyTextures.sample(sky, new com.spacemod.orbit.D3(px, py, pz), fallback);
+                        double cr = (c >> 16 & 0xFF) / 255.0, cg = (c >> 8 & 0xFF) / 255.0, cb = (c & 0xFF) / 255.0;
+                        if (overworld) { // a little air at the limb
+                            double h = 0.35 * (1 - nz) * (1 - nz);
+                            cr += (0.55 - cr) * h;
+                            cg += (0.72 - cg) * h;
+                            cb += (1.00 - cb) * h;
+                        }
+                        double lit = u * sun[0] + v * sun[1] + nz * sun[2];
+                        double light = 0.14 + 0.86 * Math.max(0.0, Math.min(1.0, lit * 1.5 + 0.1));
+                        int ir = (int) Math.min(255, cr * light * 255), ig = (int) Math.min(255, cg * light * 255), ib = (int) Math.min(255, cb * light * 255);
+                        int abgr = 0xFF000000 | ib << 16 | ig << 8 | ir;
+                        for (int dj = 0; dj < step && j + dj < H; dj++)
+                            for (int di = 0; di < step && i + di < W; di++) img.setPixelRGBA(i + di, j + dj, abgr);
+                    }
+                }
+                return null;
+            });
+        }
+        try {
+            for (java.util.concurrent.Future<Void> f : POOL.invokeAll(tasks)) f.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (java.util.concurrent.ExecutionException e) {
+            throw new RuntimeException(e.getCause());
+        }
+    }
+

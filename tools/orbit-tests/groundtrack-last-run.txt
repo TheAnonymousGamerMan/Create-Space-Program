@@ -1,0 +1,6 @@
+ok   after one orbit (85.3 s) the track is 25.604 deg further west (expected 25.604: the planet's turn in that time)
+ok   same latitude after a full orbit
+ok   polar orbit: a quarter orbit later the track is at latitude 90.00
+ok   suborbital: track ends at 13.44 s, impact predicted at 13.44 s
+ok   escape: prediction stops at 199 s (limit 600 s, or 20 planet radii out)
+all passed

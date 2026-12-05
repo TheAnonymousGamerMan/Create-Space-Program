@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "spacemod:block/rocket_engine_side",
+    "north": "spacemod:block/rocket_engine_nozzle",
+    "south": "spacemod:block/rocket_engine_back",
+    "east": "spacemod:block/rocket_engine_side",
+    "west": "spacemod:block/rocket_engine_side",
+    "up": "spacemod:block/rocket_engine_side",
+    "down": "spacemod:block/rocket_engine_side"
+  }
+}

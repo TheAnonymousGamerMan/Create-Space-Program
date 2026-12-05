@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "spacemod:planet_4096",
+    "spacemod:planet_8192",
+    "spacemod:planet_16384",
+    "spacemod:planet_32768"
+  ]
+}

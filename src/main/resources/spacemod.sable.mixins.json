@@ -1,0 +1,21 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.spacemod.mixin.sable",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "HoldingChunkMapMixin",
+    "LevelAcceleratorMixin",
+    "PhysicsStaffActionPacketMixin",
+    "PhysicsStaffDragPacketMixin",
+    "PunchPacketMixin",
+    "RapierPhysicsPipelineMixin",
+    "SableUDPServerMixin",
+    "ServerSubLevelMixin",
+    "SubLevelPhysicsSystemMixin",
+    "SubLevelTrackingSystemMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

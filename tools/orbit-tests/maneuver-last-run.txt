@@ -1,0 +1,27 @@
+start: circular 300 m, 70.1 m/s, period 85.3 s, inclination 30.0 deg
+ok   inclination of the start orbit reads 30 deg
+ok   radial-out points away from the planet on a circular orbit
+ok   prograde, normal and radial are perpendicular
+ok   radial-out burn: apoapsis comes first, a quarter orbit ahead (Ap in 23.5 s, Pe in 66.5 s)
+ok   raise +20 m/s: preview Pe 300.0 m, Ap 3870.7 m (vis-viva Ap 3870.7 m)
+     finite burn at 20.0 m/s^2 (  1.0 s,  4.2 deg of orbit): Pe 300.0 m, Ap 3868.1 m  -> Ap off by -2.6 m, Pe off by -0.0 m
+ok   burn over 4.2 deg of orbit matches the preview (Ap error 0.07% of the raise)
+     finite burn at  5.0 m/s^2 (  4.0 s, 16.9 deg of orbit): Pe 300.0 m, Ap 3829.5 m  -> Ap off by -41.2 m, Pe off by -0.0 m
+ok   burn over 17 deg of orbit (Ap error 1.2%) is flagged
+     finite burn at  1.0 m/s^2 ( 20.0 s, 84.4 deg of orbit): Pe 296.2 m, Ap 3077.7 m  -> Ap off by -793.0 m, Pe off by -3.8 m
+ok   burn over 84 deg of orbit (Ap error 22.2%) is flagged
+     finite burn at  0.5 m/s^2 ( 40.0 s, 168.7 deg of orbit): Pe 253.8 m, Ap 1931.3 m  -> Ap off by -1939.4 m, Pe off by -46.2 m
+ok   burn over 169 deg of orbit (Ap error 54.3%) is flagged
+     preview warning at 1 m/s^2: Instant-burn preview is unreliable: burn spans 84 deg of orbit. Split it into smaller burns.
+ok   no warning for a 1 s burn (4 deg)
+     preview warning at 5 m/s^2: Instant-burn preview: burn spans 17 deg of orbit, result approximate. Start at T-2 s.
+ok   circularise at Ap (+13.19 m/s prograde): preview e = 1.6e-15, Pe 3870.7 m, Ap 3870.7 m
+     finite circularisation at 20.0 m/s^2 ( 0.7 s): e 0.00000, Pe 3870.7 m, Ap 3870.7 m
+     finite circularisation at  2.0 m/s^2 ( 6.6 s): e 0.00008, Pe 3870.1 m, Ap 3870.7 m
+     finite circularisation at  0.5 m/s^2 (26.4 s): e 0.00120, Pe 3859.9 m, Ap 3870.7 m
+ok   plane change at the equator crossing (normal -35.04, prograde -9.39 m/s, total 36.27): inclination 0.000000 deg, still circular
+ok   its total delta-v is 2 v sin(i/2)
+     pure +10 m/s normal: inclination 30.00 -> 38.12 deg, Pe 300.0 m, Ap 339.6 m
+     finite plane change at 20.0 m/s^2 (1.8 s): inclination 0.02 deg, e 0.0002
+     finite plane change at  2.0 m/s^2 (18.1 s): inclination 2.06 deg, e 0.0191
+all passed

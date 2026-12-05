@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [ "SMS", "SFS", " A " ],
+  "key": {
+    "S": { "item": "create:iron_sheet" },
+    "M": { "item": "minecraft:blue_ice" },
+    "F": { "item": "create:encased_fan" },
+    "A": { "item": "create:andesite_casing" }
+  },
+  "result": { "id": "spacemod:low_pressurizer", "count": 1 }
+}

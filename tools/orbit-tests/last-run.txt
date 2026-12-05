@@ -1,0 +1,42 @@
+
+=== circumference 4096: R = 651.9 m, mu = 4.675e+06 m^3/s^2, rotation 3.413 m/s at the equator
+circular h=400: v=66.66 m/s, T=99.1 s, e=0.0; after one period 9.5e-13 m off; radius varies 3.0e-12 m
+ellipse: Pe 350.0 m, Ap 1500.0 m (wanted 350 / 1500), T=182.0 s, time to Ap 91.0 s (T/2 = 91.0)
+ellipse, 500 steps of 3.7 s: energy drift 1.3e-14, angular momentum drift 6.0e-15 (relative)
+escape (1.2 x 94.3 m/s): e=1.880, energy 1955.4 J/kg > 0, Ap infinite: true, radius after 1000 s: 66273 m
+suborbital: impact after 11.89 s, radius there 651.898647 m (R = 651.898647), predicted point off by 1.1e-13 m
+world -> inertial -> world, 24000 random states on all faces (edges, corners, 2 blocks past): position 1.4e-12 m, velocity 4.6e-11 m/s
+grid axes 1 block from a cube corner meet at 119.9 degrees on the sphere (90 on the flat world)
+physics mode, equatorial circular:                 3 orbits (297 s, 3 edge teleports): position off by up to 0.00 m (altitude 0.00 m), Pe/Ap 400.0/400.0 -> 400.0/400.0 m, attitude drift 0.00 deg
+physics mode, polar circular (caps, corners):      3 orbits (297 s, 10 edge teleports): position off by up to 0.00 m (altitude 0.00 m), Pe/Ap 400.0/400.0 -> 400.0/400.0 m, attitude drift 0.00 deg
+physics mode, inclined 50 deg ellipse:             3 orbits (429 s, 11 edge teleports): position off by up to 0.00 m (altitude 0.00 m), Pe/Ap 350.0/1033.7 -> 350.0/1033.7 m, attitude drift 0.00 deg
+physics mode, through a corner (35.26 deg incl.):  3 orbits (341 s, 3 edge teleports): position off by up to 0.00 m (altitude 0.00 m), Pe/Ap 500.0/500.0 -> 500.0/500.0 m, attitude drift 0.00 deg
+rails attitude: drift from start up to 0.000 deg, largest change in one tick 0.000 deg
+rails, 2 orbits of a 60 deg ellipse (6 edge teleports): position off by up to 2.07e-11 m; largest move in one tick 3.22 m (speed 68.4 m/s)
+save/load: reloaded 3 h later, analytic jump vs 1479 small steps: 5.5e-08 m apart
+resting on the ground: orbital speed 3.446 m/s (rotation 3.446), speed relative to the ground 4.4e-16 m/s
+vertical launch at 60 m/s, 5 s of physics mode vs exact: 0.000 m apart; drift east relative to the ground -1.365 m/s
+launch: engines cut at 17 s (Ap 431 m), circularised at 431 m: Pe/Ap 431.5/431.5 m; physics -> rails: last physics tick moved 1.986 blocks, first rails tick 1.984 blocks; after one orbit on rails Pe/Ap 431.5/431.5 m, off the continuous path by 0.000 m
+attitude save/restore through the local axes, 2000 random places and times: 8.6e-16 off
+
+=== circumference 16384: R = 2607.6 m, mu = 7.480e+07 m^3/s^2, rotation 13.653 m/s at the equator
+circular h=400: v=157.70 m/s, T=119.8 s, e=0.0; after one period 4.5e-12 m off; radius varies 4.5e-12 m
+ellipse: Pe 350.0 m, Ap 1500.0 m (wanted 350 / 1500), T=152.5 s, time to Ap 76.3 s (T/2 = 76.3)
+ellipse, 500 steps of 3.7 s: energy drift 4.5e-15, angular momentum drift 1.8e-15 (relative)
+escape (1.2 x 223.0 m/s): e=1.880, energy 10942.2 J/kg > 0, Ap infinite: true, radius after 1000 s: 158030 m
+suborbital: impact after 9.37 s, radius there 2607.594588 m (R = 2607.594588), predicted point off by 2.3e-13 m
+world -> inertial -> world, 24000 random states on all faces (edges, corners, 2 blocks past): position 3.2e-12 m, velocity 1.4e-10 m/s
+grid axes 1 block from a cube corner meet at 120.0 degrees on the sphere (90 on the flat world)
+physics mode, equatorial circular:                 3 orbits (359 s, 3 edge teleports): position off by up to 0.00 m (altitude 0.00 m), Pe/Ap 400.0/400.0 -> 400.0/400.0 m, attitude drift 0.00 deg
+physics mode, polar circular (caps, corners):      3 orbits (359 s, 9 edge teleports): position off by up to 0.00 m (altitude 0.00 m), Pe/Ap 400.0/400.0 -> 400.0/400.0 m, attitude drift 0.00 deg
+physics mode, inclined 50 deg ellipse:             3 orbits (545 s, 11 edge teleports): position off by up to 0.00 m (altitude 0.00 m), Pe/Ap 350.0/2368.3 -> 350.0/2368.3 m, attitude drift 0.00 deg
+physics mode, through a corner (35.26 deg incl.):  3 orbits (378 s, 3 edge teleports): position off by up to 0.00 m (altitude 0.00 m), Pe/Ap 500.0/500.0 -> 500.0/500.0 m, attitude drift 0.00 deg
+rails attitude: drift from start up to 0.000 deg, largest change in one tick 0.000 deg
+rails, 2 orbits of a 60 deg ellipse (5 edge teleports): position off by up to 5.85e-11 m; largest move in one tick 11.57 m (speed 164.2 m/s)
+save/load: reloaded 3 h later, analytic jump vs 1479 small steps: 1.4e-07 m apart
+resting on the ground: orbital speed 13.689 m/s (rotation 13.689), speed relative to the ground 1.8e-15 m/s
+vertical launch at 60 m/s, 5 s of physics mode vs exact: 0.000 m apart; drift east relative to the ground -1.631 m/s
+launch: engines cut at 14 s (Ap 422 m), circularised at 422 m: Pe/Ap 421.9/421.9 m; physics -> rails: last physics tick moved 6.788 blocks, first rails tick 6.783 blocks; after one orbit on rails Pe/Ap 421.9/421.9 m, off the continuous path by 0.000 m
+attitude save/restore through the local axes, 2000 random places and times: 8.0e-16 off
+
+62 checks, 0 failures

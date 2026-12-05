@@ -1,0 +1,28 @@
+--- bounds, not centre distance
+ok   two 200 m ships, centres 600 m apart: gap 400 m -> KEEP (not merged)
+ok   centres 450 m apart: gap 250 m -> MERGE (centre distance alone would say 450)
+ok   an EVA player 30 m off the hull -> MUST share the ship's frame
+--- approaches (planner every tick, straight-line motion)
+ok   slow 5 m/s approach: merged at gap 299.8 m, 60 s before contact, 1 switch(es)
+ok   head-on 400 m/s closing, horizontal: merged at gap 12100 m, 30.2 s before contact
+ok   head-on 600 m/s closing, vertical: merged as soon as both fit (gap 550 m), 0.9 s before contact
+ok   extreme 1 km/s vertical closing: merged 0.70 s (14 ticks) before contact at gap 690 m
+ok   every merge above happened only once the pair fit in one bubble (0 merged over capacity)
+ok   a 300 m/s flyby 2 km to the side never merges
+--- hysteresis
+ok   jitter around the merge distance: merged once, never split again (1 switch)
+ok   apart, jitter around the split distance: never merges
+ok   together, separation swinging 200..700 m: stays one bubble
+--- capacity and chains
+ok   chain of 4 ships 850 m tall (gaps 150 m) in one bubble (room 800 m): cut into 2 bubbles that fit, then stable
+ok   30 ships each 50 m from the next (4,500 m tall, room 800 m): reported over capacity, kept together
+ok   a ship approaching the top of a nearly full chain joins the ships it will meet: X with C2 true
+--- state preservation (exact frames)
+ok   merge A -> B: canonical position and velocity unchanged (0.0e+00 m, 0.0e+00 m/s)
+ok   merge: the two bodies' relative Minecraft position is unchanged (same offset for the whole group)
+ok   moving to a bubble with the same velocity: velocity offset 0, only a position shift
+ok   recentre with the units' average velocity: canonical state unchanged; the units are now nearly at rest in the frame (0.00 m/s)
+ok   (why: keeping the anchor velocity after a 1,013 m shift gives periapsis 77 m, inside the 652 m planet)
+ok   a bubble whose ships drifted to y 250..350 recentres on them
+ok   a bubble with its ships around the anchor stays
+ALL PASSED

@@ -1,0 +1,729 @@
+# Space Mod — KSP-style planets for Create Aeronautics
+
+## Target versions (pinned Nov 2026)
+| Thing | Version | Why |
+|---|---|---|
+| Minecraft | 1.21.1 | Only version Create Aeronautics supports |
+| Loader | NeoForge 21.1.267 | Aeronautics is NeoForge-only |
+| Java | 21 | Required by MC 1.21.1 |
+| Create | 6.0.10 | Latest release; the build Sable compiles against |
+| Sable | 2.0.6 | Physics engine behind Aeronautics |
+| Create Aeronautics | 1.3.3 (2026-11-20) | Latest release |
+
+All versions live in `gradle.properties`.
+
+## First-time setup (Windows)
+1. Install **JDK 21** (e.g. Eclipse Temurin 21) and **IntelliJ IDEA Community**.
+2. In IntelliJ: *File → Open* → this `spacemod` folder. Let Gradle sync (first sync downloads
+   Minecraft + mods, takes several minutes). If it complains about the JDK, set
+   *Settings → Build Tools → Gradle → Gradle JVM* to 21.
+3. Run the **client** run config (or `gradlew.bat runClient` in a terminal).
+4. In a creative world: `/execute in spacemod:moon run tp @s 0 70 0` to visit the Moon.
+5. Check the Mods screen for Create Aeronautics' **modId** and add it as a required
+   dependency in `src/main/templates/META-INF/neoforge.mods.toml` (TODO left there).
+
+Build a jar with `gradlew.bat build` → `build/libs/spacemod-0.1.0.jar`.
+
+## How planets work
+Each planet is three pieces:
+- `data/spacemod/dimension_type/<planet>.json` + `dimension/<planet>.json`: the world itself
+  (Moon is currently a flat grey world with an End-style black sky, always night).
+- `data/spacemod/dimension_physics/<planet>.json`: **Sable** gravity/air for ships.
+  Overworld default is `-11` m/s²; Moon uses `-1.8` with `base_pressure: 0` (vacuum,
+  so balloons/propellers shouldn't lift).
+- `PlanetGravity.java`: scales the vanilla gravity attribute for players/mobs to match
+  (Sable only affects physics structures).
+
+Sable docs: https://github.com/ryanhcode/sable/wiki/Dimension-Physics-Data
+
+## Round Overworld (cube sphere)
+The Overworld is a **cube sphere**: six square faces inflated onto a ball.
+
+**Planet size is chosen per world**: on the Create World screen's *World* tab, the
+**Planet size** button (or *World Type*) offers
+`Planet: 4,096 around` (radius ~650), `8,192` (~1,300), `16,384` (~2,600, same as *Default*)
+and `32,768` (~5,200). The size is stored with the world (its terrain settings), read back
+when the world starts and sent to players. Other world types (Superflat, Amplified...) give a
+flat, vanilla Overworld. Sizes below use the default 16,384 (faces 4096 x 4096); for other
+sizes scale every number by size / 16,384. In the X/Z plane (north = -Z):
+
+```
+              +-------+
+              |   N   |   north cap: X -2048..2048, Z -6144..-2048 (north pole at 0,-4096)
+   +----------+-------+-------+----------+
+   |    E3    |  E0   |  E1   |    E2    |   band: Z -2048..2048, wraps east-west at X = +-8192
+   +----------+-------+-------+----------+
+              |   S   |   south cap: X -2048..2048, Z 2048..6144 (south pole at 0,4096)
+              +-------+
+```
+
+- **East-west band is seamless:** walk east forever, no teleport, no reload.
+- **Poles are real places:** each cap is normal land with the pole point in the middle.
+  E0 (longitude 0) joins both caps directly.
+- **Every edge is seamless, including the turned ones.** E1, E2 and E3 meet the caps along
+  edges turned 90/180/270 degrees. Each player gets those chunks rotated into their own frame,
+  so they walk straight across without a teleport.
+- **The 8 cube corners** (where 3 faces meet; lat +-35.26, lon +-45/+-135) have normal terrain and
+  are fully walkable. Three faces give 270 degrees around a corner, but a block grid needs 360,
+  so one 90-degree wedge directly *behind* the corner (as seen from you) shows a second view of
+  real land: the faces continued across the edge nearest you. Every block has exactly one real
+  copy, and mining or placing through any view changes that block. See "Corners" below.
+- **Terrain is sampled from the real sphere** (`worldgen/SphereNoise`), so land, caves, ores
+  and biomes continue across every edge and corner, over the poles and around the seam. Poles
+  are icy.
+- **Lat/long:** F3 screen, compass HUD, `/planet info`, `/planet where` (shows the face),
+  `/planet tp <lat> <lon>`.
+- **Maps** (keys rebindable under Controls > Space Mod):
+  - **Minimap** (top right; **N** toggles, **B** zooms 1/2/4/8/16 blocks per pixel): true north
+    is always up, the arrow shows which way you face. Beyond your loaded chunks it shows what you
+    have explored. Hidden while F3 is open.
+  - **World map** (**M**): one seamless north-up map of the real planet, no cube faces. Zoomed in
+    it is a local map; zoom out and it becomes a globe (lat/long lines every 15 degrees, equator
+    highlighted). Drag to move or spin the globe, scroll to zoom, C to centre on yourself;
+    lat/long under the cursor. Unexplored land is dark.
+  - **Debug lines** (**,**): cube face edges on both maps and the corner seam (red) on the
+    minimap, for testing.
+  - **Exploration is remembered** in real planet coordinates as PNG tiles under
+    `.minecraft/spacemod_maps/<world>/<dimension>/`.
+  - Round planets only for now; flat dimensions (the Moon) get the live minimap only.
+- **F3 on a round planet:** your real position and true heading are at the top; the client
+  X/Y/Z, block, chunk and facing lines are moved to the bottom ("Client view"), since they are
+  only your own flat layout and change when you cross seams and turned edges.
+
+**Use a new world** after terrain changes.
+
+### How the seam works (`seam/`, `mixin/`, `planet/Chart.java`)
+- **The server stays canonical.** Every real block lives at one server position on one face.
+  The unused parts of the X/Z plane hold inert filler chunks: nothing ticks there, nothing
+  spawns there, and they are never sent to players.
+- **Each player has a chart** (`Chart`): a home face plus a rigid map (rotation + translation)
+  from real to client coordinates. The client sees one ordinary flat grid. Every chunk position
+  in it resolves to a real chunk by crossing at most 2 edges (`Chart.resolve`), and that chunk
+  is sent rotated (`ChunkRotation`: sections, block states, block entities, biomes, light,
+  heightmaps).
+- **Crossing an edge** moves the player's server position silently onto the other face
+  (`Seam.transfer`) and updates the chart, so the client never notices. The home face only
+  switches 4 blocks past an edge (hysteresis), so walking along an edge does not flicker.
+- **Packets are rewritten per player** (`PacketFolding`):
+  - Block updates go to every copy the player can see.
+  - Entities, sounds and particles go to one copy: the one with the fewest crossings, then the
+    nearest.
+  - Directions, yaws and velocities are rotated.
+  - Positions the client sends (movement, mining, placing, using, signs) are mapped back to the
+    real block.
+- **Server-side alias** (`Alias`, `LevelMixin`, `BlockCollisionsMixin`): reading, writing or
+  colliding with a block in the unused area just past an edge hits the real block over the
+  edge, turned. Mobs and items that wander over a turned edge are moved onto the real face,
+  with their velocity rotated (`PlanetWrapHandler`).
+- **Chunk loading:** each player holds `spacemod_chart` tickets on the real chunks behind their
+  rotated and remapped views, so everything visible across an edge or corner is loaded and
+  ticking.
+- Only positions with |Z| < 1,000,000 are touched, so Sable's ship plot grid (~20M blocks out)
+  is never affected.
+- Terrain: `data/minecraft/worldgen/noise_settings/overworld.json` + `worldgen/` (needs the
+  access transformer in `META-INF/accesstransformer.cfg`). Circumference lives in that JSON
+  **and** `planet/Planets.java`.
+
+### Corners
+A cube corner joins three 90-degree face corners: 270 degrees in total. A Minecraft client has
+one flat grid with 360 degrees around every point. That is geometry, not a bug: every
+square-grid sphere has 8 such points.
+
+**Seamless corners (default, `client/corner/*`, `planet/CornerFan`):** the three faces are drawn
+as one continuous fan. There is no fourth quadrant, no duplicated land and no cut.
+- **Mapping:** around the corner every point has a real angle (0-270 degrees, on the actual cube
+  surface) and a distance from the corner. A sector of half-angle `protectedAngle` (default 50
+  degrees) around your own direction is drawn exactly as the client world. The rest, behind the
+  corner, is stretched sideways to fill 360 degrees, smoothly (smoothstep), and the two edges of
+  the empty client quadrant are drawn as the one real edge they are. Distance from the corner is
+  never changed. The stretched sector follows you as you walk around the corner.
+- **Distortion (unavoidable):** going once round a corner turns everything by 90 degrees, so a
+  continuous drawing cannot be exact outside some small region; the stretch has to reach the
+  horizon somewhere. Here it is behind the corner: blocks there are up to 2.1x wider sideways at
+  the default setting (1.9x at 30 degrees, 2.5x at 75), and straight lines bend into arcs. Radial
+  distances are exact.
+- **How:** vanilla's world vertex shaders (terrain, entities, block entities, block outline,
+  particles) are patched as they compile (also when Veil recompiles them) to turn each vertex
+  around the corner, and to drop the client's duplicate quadrant. Only plain world draws are
+  bent (GUI, held items and anything with its own transform are not). Culling tests where things
+  are drawn; occlusion culling is off near a corner. The client world, collision and the server
+  are unchanged.
+- **Picking:** the crosshair ray is followed through the bend, so you target the block or mob
+  you see (only differs within about 6 blocks of a corner).
+- **Collision** happens in the client world. You always stand in the exact sector, so it matches
+  what you see, except within about 0.7 blocks of the corner point itself.
+- **No flicker at the corner point:** the client predicts the server's view from its own
+  latest position (the received one lags a tick or two, which briefly put you "in" the
+  face-less quadrant and switched the fan off), the server sends the view as soon as it
+  changes, and vanilla's list of visible sections is refreshed when the fan moves (otherwise
+  a whole quadrant could stay missing for about half a second).
+- **Draws with their own transform** (Sable ships drawn through their pose, batches drawn in
+  view space) are bent too: the shader gets `SmModel` = view⁻¹ × model-view and bends the
+  vertex in camera-relative world space. Only draws inside `renderLevel` are bent (never the
+  held item or GUI).
+- **Flywheel** (Create's shafts, cogs, belts, contraption and ship parts): Flywheel's shared
+  vertex step (`flywheel:internal/common.vert`) is patched as Flywheel reads it, and the fan is
+  uploaded whenever Flywheel binds a program (`FlywheelShaderPatch`, `FlywheelSourceMixin`,
+  `FlywheelProgramMixin`).
+- **Clouds** are bent too (drawn scaled 12 × 1 × 12, so through `SmModel`).
+- **Ships** are placed in the same copy of the land as the chunks under them (the view's
+  primary cell), not the copy nearest the player, which near a corner could be the hidden one.
+- **Settings:** `config/spacemod-client.toml`: `seamless` (off = the older view below) and
+  `protectedAngle`.
+
+**Older view (`seamless = false`):** the quarter directly behind the corner shows real land a
+second time, the half nearer each neighbouring face continuing that face, cut along the line
+from you through the corner (seen end-on). It turns with you in 7.5-degree steps.
+
+- **Walking through the corner** works from any direction: diagonally, along an edge, back and
+  forth, or circling it. Your real position always lands on a real face. Speed, heading and
+  camera stay continuous, and the decision is deterministic, including exactly on an edge or
+  the corner point.
+- **Blocks:** mining or placing changes the one real block, and every place it is drawn updates.
+- **Tour test:** `/spacemod_cornertour [0-7]` (singleplayer, cheats) visits each corner from all
+  three faces: looks around 360 degrees at 6.5 and 2 blocks, looks down from above (also with the
+  fan off, for comparison) and walks in from 30 blocks through the corner into both other faces.
+  Screenshots go to `screenshots/cornertour/`; `[corner tour]` log lines report real-position
+  jumps and whether anything moved on screen when the view changed.
+
+### Decoration and surface across turned edges
+- **Trees, boulders, structures and their mobs** cross turned edges (`worldgen/EdgeDecoration`).
+  Whatever decoration writes into the unused filler chunk past an edge is recorded, mapped to
+  the real block it previews (same rule as the terrain), turned, and placed in the real chunk:
+  during that chunk's own decoration, or as soon as it is loaded if it is already finished.
+  Pending items are saved with the world (`data/spacemod_pending_worldgen.dat`). A carried block
+  only replaces what the decoration saw, air, or plants/snow, never water, other trees or
+  anything built. Filler chunks grow no features of their own and start no structures. No
+  chunk-generation scheduling is changed. The log prints an `[edge decoration]` summary once a
+  minute while anything happens.
+- **Surface patches, ice and snow, flower/grass patches** (`worldgen/SphereSurface`): vanilla's
+  flat 2D noises for surface rules (gravel, coarse dirt, stone, badlands bands and pillars,
+  icebergs, surface depth), frozen-ocean freezing, the mountain snow line, and patch density are
+  sampled at the block's real 3D point on the sphere, so their patterns carry across every edge.
+  Biome temperature and patch density have no level to ask, so they switch on position alone;
+  their pattern also changes (harmlessly) in other dimensions. The client's rain/snow rendering
+  uses its own coordinates, so the rain/snow border you see may be slightly off near edges.
+
+### Testing
+- `gradlew runGameTestServer` runs the in-game corner suite
+  (`src/main/java/com/spacemod/test/CornerGameTests.java`). It covers all 8 corners from each of
+  the 3 faces:
+  - block identity: write and break through edges, rotation, symmetry
+  - collisions
+  - fake players walking diagonal, along-edge, zigzag and circle paths
+  - views mapped back to real blocks
+  - rotated chunk contents
+  - mobs and items crossing edges
+  - east-west lap and pole regressions
+  - terrain agreement: the real overworld generator at all 24 face edges, two seeds, both sample
+    offsets (density matches exactly past turned edges; height steps compared with inside a face)
+  - surface patterns: surface-patch noise, patch density and frozen-ocean freezing across turned edges
+  - game logic across every turned edge (separate `edge_logic` batch): water spreading and
+    draining, redstone lamps and wire switching on and off, and a zombie finding a path over the
+    edge (to the block over the edge, and to the same target given as its real position)
+- The game-test world (`run/world`) is kept between runs. If a test that builds blocks
+  misbehaves after you change its layout, move that folder away for a fresh world.
+- Results are in `run/logs/latest.log`; search for `[corner tests]`.
+- In a dev client you can also run `/test runall`.
+
+### Known limitations
+- **Corners are stretched behind them** (seamless view): up to 2.1x sideways, see Corners. With
+  `seamless = false` there is instead a duplicated quarter and a cut behind each corner.
+- **One spot per face corner is shared, for non-player logic.** The empty spot diagonally
+  outside a face's corner block borders two different real corner blocks, one on each other face.
+  Players are unaffected, because their chart knows which side they came from. Mobs, items and
+  block updates use a fixed rule and always reach the same one of the two, so a mob squeezed
+  exactly into a corner sees one of the two neighbours.
+- **Mod packets** (`seam/ModPackets`): block positions, points (Vec3 / JOML vectors), facings
+  and NBT block positions in any mod's own packets are converted both ways (to your view going
+  out, back to real coming in), so Create's wrench panels, mechanical arm targets, linked
+  controllers and similar actions hit the right block after an edge or the seam. Only values that
+  are clearly nearby places are converted (in your view going out; within 96 blocks of you coming
+  in); small vectors (offsets, directions) and ship plot coordinates are left alone, and facings
+  turn with the packet's first converted position. Each packet type converted is logged once
+  (`[spacemod seam] converting positions in mod packet ...`). Limits: positions stored in other
+  shapes (separate x/y/z ints, packed longs, Maps) aren't recognised, and a relative offset that
+  happens to look like a nearby world position (only possible near the world origin) would be
+  converted by mistake.
+- **Ships (Sable / Create Aeronautics)** (`compat/SableAdapter`, `planet/Frames`):
+  - A ship is one rigid body, so it keeps **one frame** while it straddles an edge or the seam.
+    Once its centre of mass is 0.5 blocks past, the server teleports it to its real place on
+    the other side, turned with the edge (velocity turned too). Mobs riding it move with it;
+    players follow through their own movement packets.
+  - Every ship pose sent to a player (start tracking, movement over TCP or Sable's UDP, splits)
+    is redrawn through that player's view, so ships cross smoothly on screen. Tracking range
+    is measured on the player's screen, so ships across a seam or edge load.
+  - Standing on a ship works: the player's view follows them while they ride.
+  - Ship physics past a turned edge collides with the real land and builds across the edge
+    (Sable's terrain reads are aliased, turned; edits there update the physics copy too).
+  - If your view re-centres so a ship is drawn in a different copy (near corners), the server
+    stops and restarts tracking it for you, so it appears in place instead of gliding.
+  - Punching a ship uses the right direction across turned edges.
+  - The Creative Physics Staff (Simulated, inside the Aeronautics jar) works across edges and
+    seams: its drag goal, wanted orientation and clicked point are turned into the ship's frame,
+    and the beam other players see is redrawn in their view.
+  - Opening a block's screen (Create's schematic table, most machines) sends the block position
+    in your view, so the client finds the block after you've crossed an edge or the seam.
+  - Sable's admin gizmo (move tool) sends its target point in your view; it is turned into the
+    ship's frame like the physics staff. (Code done; still to be checked in game.)
+- **Game logic across turned edges** (`mixin/LevelMixin`, `mixin/ServerLevelMixin`,
+  `mixin/PathNavigation*Mixin`, `mixin/GroundPathNavigationMixin`):
+  - Water and redstone work across turned edges (tested at every edge). Block reads and writes
+    there go to the real block, and ticks scheduled at a spot past the edge (a lamp turning off,
+    water reacting to a change) run on the real block over the edge.
+  - Mobs path across turned edges. Their pathfinding sees the real blocks over the edge (in
+    loaded chunks). Targets on another face, or across the seam, are converted into the copy just
+    over the edge from the mob. After a mob crosses, it drops its old path and plans again.
+  - Mobs and other entities across turned edges and the seam (Nov 26):
+    - Reach (breaking, placing, attacking) is also accepted when the target is within reach
+      along the planet's surface (vanilla measures on the flat plane, where a block just over a
+      turned edge belongs to another face, far away).
+    - Knockback is turned into the target's face frame.
+    - Despawning measures the distance to the nearest player along the planet. Before, a mob
+      crossing an edge next to the player despawned at once (it vanished; spawn-egg mobs placed
+      over an edge never appeared).
+    - Real chunks seen across an edge are entity-ticking within the simulation distance (chart
+      tickets at level 31), and an entity only crosses once the chunk it crosses into is loaded
+      for entities (short ticket, waits a tick or two at the edge).
+    - The server re-sends entities whose copy changes when the view changes, re-checks entity
+      pairing after sending chunks, and places an entity by where it is (not vanilla's stale
+      "last sent" position) when it is first sent.
+    - Distances between entities on different faces (or across the seam) are measured in one
+      frame on the server (Entity.distanceTo / distanceToSqr): mob targeting and follow range,
+      creeper fuses, natural-spawn spacing and sound range work across edges. Mobs look at,
+      melee (attack boxes) and skeletons aim at targets across an edge in their own frame.
+      Confirmed in game (Nov 26).
+    - Ranged mobs aim across edges too: crossbow users (pillagers, piglins), witches (leading a
+      moving target), snow golems, drowned tridents, illusioners, llama spit, blaze and ghast
+      fireballs (and blazes fly towards you).
+    - Explosions hurt and push entities over an edge (CrossExplosion): the blast box past the
+      face's edge is mapped onto the face the land really belongs to; damage, line of sight and
+      push are vanilla's, worked out in the blast's frame and turned into the entity's.
+    - The wither (movement, side heads, skulls), shulker bullets (steering, and a new heading
+      after crossing an edge) and breeze wind charges also aim across edges.
+    - Natural spawning and random ticks (crop growth, etc.) happen in chunks within 128 blocks
+      of a player measured along the planet, so chunks just over an edge count as near.
+  - Still not handled: pistons pushing across a turned edge, and the light engine (light can
+    show a seam at turned edges).
+- **Not every packet is rotated.** A few rarely used packets aren't rewritten, and some
+  entity-metadata directions aren't rotated: `/fillbiome` refresh, vibration particles,
+  structure and command block UIs, and painting/item-frame facing seen through a turned edge.
+- **Terrain on slopes can step by 3+ blocks at turned edges about twice as often as inside a face**
+  (roughly 1-1.5% of edge columns). Vanilla interpolates terrain on a 4-block grid; a turned chunk's
+  grid can't line up with its neighbour's while also keeping every block in place. The raw terrain
+  matches exactly; only the interpolation differs.
+- **Old-style caves and ravines (carvers) cross every edge** (`worldgen/EdgeCarving`): carver
+  starts in filler chunks are dropped, their seeds wrap at the seam, and carvers starting on the
+  face across a turned edge are run in a turned scratch copy of the chunk and copied back.
+  Confirmed in game (Nov 26).
+- **Biome borders can jog by up to one 4-block biome cell at turned edges.** Vanilla samples
+  biomes at a corner of each 4 x 4 cell, and a turn moves that corner.
+
+## Orbital flight (milestone 1, Nov 26)
+
+KSP-style orbits around a round planet, for Sable ships that carry a **Flight Computer**.
+
+**Try it:** `/spacemod testship` (op) builds and assembles a small rocket in front of you
+(Rocket Engine, 3 x 3 iron deck, Create seat, Flight Computer). Sit in the seat:
+R / F throttle up / down, Z full, X cut, W / S pitch, A / D yaw, Q / E roll, O orbit map.
+`/spacemod orbit` prints the orbit of the ship you're on; `/spacemod orbit circular <altitude>`
+(op) puts it straight into a circular orbit, heading east.
+
+**Units and scale.** 1 block = 1 m, 1 tick = 1/20 s; orbital time is the world's game time (it
+stops while the server is off). The planet's radius is R = circumference / 2pi measured at sea
+level (Y 63); surface gravity is Sable's ship gravity (11 m/s^2), so GM = 11 R^2. The planet
+turns once per Minecraft day (1200 s). The atmosphere ends where Sable's air pressure does, at
+the build limit (Y 320).
+
+| world | R | circular speed 400 m up | period | escape speed (surface) |
+|---|---|---|---|---|
+| 4,096 | 652 m | 66.7 m/s | 99 s | 120 m/s |
+| 16,384 | 2,608 m | 157.7 m/s | 120 s | 240 m/s |
+
+**How it works** (`orbit/` is plain Java, `flight/` ties it to Sable):
+- `PlanetFrame` converts a world state (a face's flat coordinates, Y, velocity) to the planet's
+  inertial frame and back: direction from `CubeSphere.point`, distance R + (Y - 63), velocity
+  through the map's derivatives (the flat grid is skewed by up to 30 degrees near corners), and the
+  planet's spin. `Kepler` propagates two-body motion exactly (universal variables); `Orbit` gives
+  apsides, countdowns, impact and the path.
+- **Physics mode** (`FlightStep.step`, from `ServerSubLevel.prePhysicsTick`): before every Sable
+  substep the ship's state is taken to the inertial frame, moved one substep under real gravity
+  and taken back; the difference from what Sable would do (flat 11 m/s^2, drag above the
+  atmosphere) is added to its velocity. Thrust and collisions work as usual on top. Sable moves
+  bodies by their end-of-step velocity, so the ship is given the step's average velocity and the
+  difference is subtracted again next substep ("bias"): the path is then exact, not first order.
+  Above the atmosphere the attitude is held fixed in space (blended in over the top 100 m).
+  The frame's axes at a point come from where small steps along world +X / +Z land on the
+  sphere (through the same frame -> face map positions use), squared up by a 2D polar
+  decomposition (the grid is sheared near corners). Note the flat world maps onto the sphere
+  mirrored (+X, up, +Z land left-handed): the attitude is B M O M with M the mirror of Z, and
+  the world turns at (-wx, -wy, wz) of the basis rate (`FlightStep.mirrorRate`). Where two
+  faces' grids meet at an edge the grid lines crossing it kink (0 mid-edge, up to about 30
+  degrees of frame turn next to a corner); that turn is queued and applied at no more than
+  2 rad/s instead of in one substep.
+- **Rails** (`FlightStep.rails`): coasting above Y 340 with the engines off for 1 s (one-body
+  ships), the ship is steered onto its exact Kepler position every substep. Thrust, the
+  atmosphere, or being knocked more than 2 m off its orbit returns it to physics mode.
+- **Saving**: entering rails writes the orbit (state, epoch, attitude in space) into the ship's
+  Sable user data. When the ship loads again it is moved along its orbit to the current time, or
+  set down on the ground where its path met sea level if that happened in the meantime.
+- **Parts**: the Rocket Engine pushes along the opposite of its nozzle (placed against a block, the
+  nozzle points away from it); `engineThrust` (server config) is per engine at full throttle,
+  in Sable force units (one block weighs about 11). The Flight Computer has built-in reaction
+  wheels (rate control; no input = hold rotation). Place it normally for a level nose, or while
+  sneaking for a rocket (nose up, top towards where you faced).
+- **Readout and map**: the server sends the pilot and passengers the orbit 4 times a second; the
+  client shows altitude, surface and orbital speed, Ap / Pe with countdowns, impact warning,
+  throttle, and the orbit on the world map (M; originally a separate O map, since dropped).
+- **Chunks in space**: above Y 400 (`spaceViewY`) players get `spaceViewDistance` (3) chunks so the
+  server doesn't generate terrain under a ship at orbital speed.
+
+**Tests** (`tools/orbit-tests/OrbitTest.java`, plain Java, last output in `last-run.txt`): circular,
+elliptical, escape and impact orbits; world <-> inertial round trips on every face, edge and
+corner; physics mode through an emulation of Sable's integrator (constant gravity, drag,
+semi-implicit Euler, 4 substeps) and of `crossEdges`, for 3 orbits each (equatorial, polar,
+inclined ellipse, through a corner): 0.00 m off the exact path, attitude drift 0.00 degrees
+(measured from where the body's axes really land on the sphere, independent of the basis
+convention);
+rails; save/load after 3 h; a ship at rest has only the ground's speed; a full ascent, coast,
+circularisation and physics -> rails switch with no jump. 62 checks pass at 4,096 and 16,384.
+
+**Attitude fixes from the Nov 27 game logs.** Two bugs the imitation tests could not see,
+because they measured attitude with the same (wrong) basis the code used:
+- Past an edge turned 90/270 degrees (band <-> cap), before the ship is moved across, the axes
+  came out 150-170 degrees off; the ship then swung that far (at 2 rad/s) after every such edge.
+- In-face, the frame's turn was applied un-mirrored: right for east-west motion, but a ship
+  moving north-south pitched the wrong way (twice the horizon's turn).
+Both are fixed and the tests now measure true axes on the sphere; still to be confirmed in game.
+
+**Seated players and chunk views (Nov 27, confirmed in game).** A passenger's client sends no
+position (Sable only sends one now and then), so the server's idea of where a seated pilot is on
+their screen lagged up to ~2 s and then jumped 6-8 chunks: half the view was dropped and re-sent
+at once (black patches, 300-500 ms server ticks, camera jerk, ship/pilot desync).
+`SableAdapter.followSeated` now follows seated players every server tick from where Sable puts
+them; the view moves a row at a time (largest rebuild 38-58 chunks, worst tick under 90 ms).
+`PilotTickets` keeps a manned ship's own chunks ticking (Sable would otherwise put it away under
+its pilot, who is not counted as inside it). Diagnostics: `[ticks]`, `[view]`, `[frames]`, `[seat]`.
+
+**Status (Nov 27): implemented, awaiting integration verification.** Nothing above has been
+observed in a running game yet. The full Gradle build could not be run from the assistant's
+environment (no access to the Maven repositories or the Gradle cache); the new code was only
+compiled file-by-file against the NeoForge jar and the sources of Sable 2.0.6, Sable Companion,
+Veil 4.3.2, JOML, Brigadier, DFU, Mixin, MixinExtras and Bus (remaining errors were only
+libraries missing there: FML, fastutil, netty, authlib). The test numbers above come from an
+imitation of Sable's integrator, not from Sable.
+
+**Altitude references (one rule everywhere).** Every threshold is a world Y of the ship's centre
+(Sable's pose position), the same quantity Sable's air pressure uses:
+- atmosphere top = build limit, Y 320 (257 m above sea level at Y 63);
+- Sable's drag is cancelled above Y 320; attitude-in-space blends in from Y 220 to Y 320;
+- rails need the centre above Y 340 and drop at or below it;
+- the HUD and map show altitude above sea level (Y - 63); the map's atmosphere ring is Y 320.
+Nothing is measured from the terrain.
+
+**Unloaded-impact shortcut.** When a coasting ship that was unloaded loads again, its saved orbit
+is checked against the sea-level sphere (radius R, Y 63). If the orbit reached that sphere in
+the meantime, the ship is simply placed at that point, 3 blocks above the heightmap, stopped.
+This is not terrain-aware landing and not a collision simulation: terrain above sea level, the
+descent, the impact speed and any damage are all ignored. A loaded ship lands or crashes through
+Sable's normal physics.
+
+**Spacecraft registry and recovery.** `data/spacemod_spacecraft.dat` (overworld data) lists every
+spacecraft: last position, status (loaded / unloaded), the chunk Sable holds it in, and its orbit
+if it was coasting. Updated every second while loaded, when it goes on or off rails, and when
+Sable unloads it (`HoldingChunkMapMixin` on `moveToUnloaded`). After a restart, ships that were
+loaded count as unloaded under their last chunk.
+- `/spacemod ships`: the list.
+- `/spacemod ship locate <id>`: for an unloaded coasting ship, where its orbit has taken it now
+  (or where it met sea level).
+- `/spacemod ship recover <id>` (op): short-lived tickets (30 s, radius 2) on the chunk(s) Sable
+  holds it in wake it, and it is set down 8 blocks in front of you, stopped, engines off. Only
+  those chunks load; nothing along its route.
+
+**Chunk loading in space (analysis; to be measured).** Three things load chunks under an
+orbiting ship:
+1. Vanilla player tickets: the server's whole view distance around each player, whatever is sent
+   to them. Capping `getPlayerViewDistance` (what is sent, and the size of the planet view's own
+   chart tickets) does **not** change these. So above `spaceViewY` the player is now also left out
+   of vanilla's player tickets (`DistanceManagerMixin`, config `spaceSuppressPlayerTickets`,
+   default on); the chunks they see still load through the chart tickets.
+2. The planet view's chart tickets: the reduced view (3 chunks).
+3. Sable: a ship whose footprint reaches an unloaded chunk is put away, unless a player is inside
+   its bounds, in which case Sable loads (and if needed generates) those chunks synchronously.
+   With a pilot aboard this is an unavoidable strip about the ship's width along the ground
+   track. Unmanned ships simply unload at the edge of loaded chunks.
+`[flight chunks]` log lines (every 5 s while a player is above `spaceViewY`) report chunks
+loaded and newly generated, the level's loaded-chunk count, and per player the chunks in their
+view and whether their vanilla tickets are suppressed; compare runs with the config on and off.
+
+**Distant planet (globe), first version (Nov 27, awaiting in-game test).**
+- Survey (`planet/globe/GlobeSurvey`, server): land height (`getBaseHeight`, OCEAN_FLOOR_WG) and
+  biome on six face grids, sampled from the world generator on background threads (no chunk is
+  generated or loaded). Levels 16, 32, 64, 128 (up to 256) per face side, coarse first, saved in
+  the world's `data/spacemod_globe/` per dimension, size and resolution; sent face by face
+  (`GlobeNet`).
+- Face textures (`client/globe/GlobeClient`): explored texels use the real map (`MapStore`
+  overview, 1 px per chunk); the rest are coloured from the survey (water by depth, ice/snow,
+  sand, badlands, grass/forest by biome colour, rock by height, hill shading) and drawn slightly
+  desaturated: approximate, but from the real generator. `/spacemod_globe mark` tints them.
+  Painted a few rows per tick (2 ms budget) on the client thread.
+- Rendering (`client/globe/GlobeRenderer`, `planet/GlobeFrame`): cube-sphere mesh from the same
+  face geometry (edge and corner vertices shared exactly: no cracks), centre straight below the
+  camera at radius R (sea level), oriented by the local axes under the camera from the player's
+  chart (mirrored like the world). Drawn in the sky pass, scaled about the camera, own depth test,
+  then the depth buffer is cleared: real chunks/ships always draw over it. Sunlight from the
+  shared celestial model (below), the same sun the local sky shows.
+- Water underlay: under your render distance the globe is covered by plain local water colour
+  (same sunlight), fading out over the outer quarter, so real water whose sea bed isn't drawn
+  shows water under it, not the globe's map or night side. Nothing is cut out (no holes); fades
+  away above the build limit.
+- Transition: fades in from camera Y 120 to Y 200; terrain fog is pushed out by the altitude
+  while it shows. Client config `config/spacemod-globe-client.toml`.
+- Approximations: survey = generator height + biome only (no surface rules, trees, structures);
+  explored overlay at 1 px per chunk; the flat terrain near you is sheared up to ~30 degrees near
+  cube corners relative to the true sphere (the globe follows the sphere).
+
+**Celestial model and local sky (Nov 27, client visuals; awaiting in-game test).**
+- `orbit/Celestial`: one model for everything. Time = game ticks / 20 (the orbital physics'
+  clock; vanilla /time is not used). Planet rotation about +Y at `siderealRotationRate()`, which
+  the physics also uses (Flight.frame; currently exactly 2 pi / 1200 s, unchanged). Sun and moon
+  are `Ephemeris` objects (inertial direction as a function of time): a temporary fixed star in
+  the equatorial plane (noon over longitude 0 at t = 0) and a temporary moon on its own inclined
+  8-day orbit; phase comes from the sun-moon angle. Both are to be replaced by the real star
+  position and moon orbit.
+- Day length: the solar day stays 1200 s (20 minutes). With a year Y (prograde revolution) the
+  sidereal rotation becomes 1/P_sid = 1/1200 + 1/Y (20-day year: 1142.9 s); `yearSeconds` feeds it.
+- `planet/SkyMath`: from the local axes under the observer (latitude, longitude and the face's
+  orientation), the sun/moon direction in your sky, elevation, true-horizon dip with height,
+  local solar time, and a vanilla-equivalent celestial angle matching the elevation over the
+  ground below you (the same point the globe lights).
+- Client (`client/sky`): `ClientLevel.getTimeOfDay`/`getMoonPhase` come from `LocalSky`, so
+  vanilla's sky colour, fog colour, star/cloud brightness, sunrise glow strength and the client
+  light-level darkening follow the local sun; `LocalSkyRenderer` replaces the overworld sky on
+  round planets (sun and moon at their true azimuth/elevation, sunset glow under the sun, stars
+  fixed in space turning with the planet and visible by day above the atmosphere, sky fading to
+  black above the build limit). `/spacemod_sky` shows the numbers; `/spacemod_sky offset <h>`
+  shifts the visual clock for testing. Config `localSky` in spacemod-globe-client.toml.
+- Offline (`tools/orbit-tests/SkyTest.java`, `sky-last-run.txt`): subsolar point 90 deg, opposite
+  side -90 deg, sunrise/sunset 90 deg either side with the right morning/evening, noon elevation
+  90 - |latitude| at 45/80/89 N and 60 S, -60..60 over a day at 30 N, globe lighting = sine of the
+  sky's sun elevation at every point and chart (incl. turned faces) to 1e-16, continuous across
+  face edges, phases cycle over 8 days, physics rotation rate bit-identical.
+- **Not local yet (still vanilla's world-wide day time):** everything on the server: mob spawning
+  and the sky-light level it uses, undead burning, beds/sleeping and phantoms, daylight detectors,
+  crop and sapling growth, villager schedules, `/time`, weather. On the client, the block/sky
+  light *data* is unchanged; only the lightmap darkening is local. So local day/night is visual
+  only: you can see night while the server treats it as day. Not complete until the server's
+  day/night is made local too.
+
+**Pregeneration** (`/spacemod pregen start [parallel]`, op; `status`, `stop`, `restart`): generates
+every real face chunk of the planet you're on (6 x (size/16)^2: 24,576 chunks at 4,096, 393,216 at
+16,384), skipping the unused gap areas of the flat layout. 16 chunks in flight by default, each
+held by a `spacemod_pregen` ticket until it is generated, then released to save and unload.
+Progress is saved (`data/spacemod_pregen.dat`), so `start` after a stop or restart resumes.
+Afterwards a ship crossing the world only reads chunks from disk.
+
+**Diagnostics** (server config `diagnostics`, default on):
+- `[flight calib]` once a second while engines fire: Sable mass, engine count, configured and
+  applied thrust, weight and TWR at the current altitude, expected and measured non-gravity
+  acceleration.
+- `[flight probe]` while coasting above the atmosphere: each tick is compared with an exact coast
+  from the previous tick (position, velocity, attitude). Any jump over 0.05 m, 0.05 m/s or 0.2
+  degrees is logged at once with its cause (rails switch, edge teleport, coordinate patch
+  change); a summary every 200 ticks.
+- `[flight] off rails` lines give each rails session's length, edge teleports, worst distance
+  from the exact orbit and attitude drift.
+- `/spacemod orbit cycle <ticks> <n>` (op) alternately forces physics mode and allows rails,
+  n times, for repeated switch tests.
+
+**Limits of this milestone**:
+- Rails only for one-body ships; joined ships (bearings, propellers) stay in physics mode.
+- An unloaded ship stays where Sable holds it until it is recovered or its chunk loads; it is
+  not simulated while unloaded (only placed along its orbit when it loads).
+- One planet (the overworld). The Moon is a separate, flat dimension, and Sable cannot move a
+  ship between dimensions, so transfers need a different approach (see Ideas).
+- No fuel, mass budget, staging, drag model or reentry heating yet; Sable's universal drag acts
+  inside the atmosphere. Nothing renders the planet as a sphere from orbit yet.
+
+## Curved world from altitude (Nov 27)
+
+To make the climb from the surface to orbit seamless, the real world is bent into the planet's
+curve as you rise (`client/globe/Curvature`, in the vertex shaders' `spacemod_warp`, so terrain,
+water, entities, ships, particles and block outlines all bend; frustum culling uses the bent
+boxes so far chunks that drop into view aren't culled). A point at horizontal distance s and
+height h above sea level is drawn at angle s / R around the planet at radius R + h, exactly on the
+globe's sphere (same centre: R + camera height straight below), so the terrain's edge meets the
+globe with no step. Near the camera the angle is measured at the point's own height instead
+(weight 1 / (1 + (s/96)^4)), so your ship and anything close keeps its size (a block 16 away at
+camera height moves 0.16 blocks, horizontal scale 1.0001). The drop uses the stable form
+y cos th - (R + h_cam) 2 sin^2(th/2) for 32-bit GPU floats. Blended in with camera Y over
+`curveStartY` 90 .. `curveEndY` 150, finished before the globe fades in (`fadeStartY` 130 ..
+`fadeEndY` 200), so whenever the globe shows the terrain already lies on it (with both bands at
+120..200 the half-bent terrain's edge stood above the globe and the globe looked "way lower");
+`spacemod-globe-client.toml`, `curvature` true. Flat on the ground as vanilla.
+Vanilla also skips sections more than the render distance (in blocks) above or below the camera
+(`SectionOcclusionGraph.getRelativeFrom`), so above ~128 blocks over the ground at 8 chunks
+nothing was drawn (F3 "C: 0/6936"); on round planets with curvature on,
+`SectionOcclusionGraphMixin` extends that vertical limit down to the bottom of the world (the
+horizontal render distance is unchanged).
+The globe's brightness under the camera is matched to vanilla's lighting of the real terrain
+(lightmap at full skylight: `getSkyDarken` from the local time of day, the bluish night tint,
+the brightness setting; `GlobeRenderer.lightMatch`): at night the terrain was lit about
+(0.31, 0.31, 0.49) against the globe's 0.12, so the render-distance patch showed as a lighter
+square. The globe is only scaled (its own sun shading stays), and the match fades out over
+Y 300..450, above which real terrain isn't drawn (the server sends 3 chunks above `spaceViewY`
+400), so the night side seen from orbit stays dark.
+The square, stair-stepped edge of render distance (and real water looking paler than the globe's
+ocean, since you see the seabed through it) is blended away: terrain fragment shaders
+(`rendertype_solid/cutout/cutout_mipped/translucent/tripwire`, `ShaderPatch.patchFragment`)
+drop a growing share of pixels with a 4x4 ordered dither past `fadeStart` until none are left at
+`fadeEnd` (flat horizontal distance from the camera, passed from the vertex patch as
+`sm_HDist`; vanilla's fog distance can't be used because at altitude it is the vertical
+distance), so the globe drawn behind shows through in a soft circle. Only while the globe is
+drawn: from the very edge at the start of its fade-in to 60%..95% of render distance when fully
+in. The water underlay now ends at 60% so the faded zone shows the globe's map, not plain water.
+All five patched shader pairs compile and link with glslangValidator.
+The sky thins with height (`LocalSky` space factor): it starts darkening 170 blocks below the
+atmosphere's top (the build limit, Y 320 on the test world), as thin^1.6 so low flight stays
+blue (Y 226 about 20% darker, Y 316 about 75%), and is black with stars 30 blocks above the top
+(it used to stay fully blue up to Y 320 and fade out only over Y 320..470). Visual only:
+blocks, collisions and aiming stay flat. Checked offline (`tools/orbit-tests/CurveTest`): ground
+lands exactly at radius R and arc s at 16-400 blocks (drop 7.7 blocks at 100, 28 at 192 on the
+652-radius test planet); the patched vanilla shaders (solid, translucent, entity, lines,
+particle) compile with glslangValidator.
+
+## Flight guidance and maneuver nodes (Nov 27)
+
+**Direction markers (HUD).** While riding a spacecraft, the screen shows KSP-style markers for
+prograde / retrograde (gold), normal / antinormal (purple), radial out / in (cyan), the maneuver
+burn (blue diamond, with the delta-v left) and the ship's own thrust axis (white "-^-"). They are
+directions in space (`orbit/Maneuver.frame`: prograde = v, normal = r x v, radial = prograde x
+normal, all inertial/orbital, not surface-relative), turned into the body frame with the true
+clock (`Celestial.toBody`, never the sky's debug offset) and into client axes at the camera
+(`GlobeFrame.Axes`), then projected at AFTER_SKY (`client/flight/GuidanceMarkers`).
+
+**Attitude hold (Flight Computer).** H cycles PROGRADE, RETROGRADE, NORMAL, ANTINORMAL, RADIAL
+OUT, RADIAL IN, MANEUVER (only with a node), OFF; shift+H turns it off. The server turns the
+target into a world direction each tick (`Flight.guidance`: w = M B^T d, the inverse of the
+attitude map), and the Flight Computer turns the ship's thrust axis (sum of the engines' pushes,
+else its nose) onto it: rate limited by turnRate, braking in time (speed <= sqrt(1.2 a angle)),
+through the same reaction-wheel rate control as manual steering. Pitch/yaw input overrides the
+hold while held; roll still works during a hold. The HUD shows the hold and how far off it is.
+Imitation test (`tools/orbit-tests/HoldTest`): 180 deg in 5.2 s with under 1 deg overshoot;
+tracking prograde on an 85 s orbit lags about 2 deg (no feed-forward yet).
+
+**Orbit planning on the world map (M).** In a spacecraft, the world map also shows the orbit,
+the post-burn path, apsides, impact, the ship and the maneuver node (`client/flight/NodePlanner`)
+over the explored terrain, in the planet's frame as the orbit lies right now (it drifts slowly
+against the ground as the planet turns), and zooms out until the whole orbit fits. Lines are solid
+sub-pixel lines about 2 real pixels wide; the panel (top right), the hint line and the labels are
+drawn at 70% so they stay out of the way; ? shows all the controls. Apoapsis and periapsis are KSP-style pins
+(filled "Ap" / "Pe" tag with a pointer to the spot, altitude beside it, time to it on hover): blue
+for the current orbit, orange for the orbit after the node (times counted from now through the
+node). Shown for any orbit with e > 2e-5. (A separate 3D orbit map on O
+was tried and dropped as redundant: its files are in `_to_delete/`.)
+
+**KSP-style flight HUD (`client/flight/FlightHud`).** While riding: a navball at bottom centre
+(sky / ground around the ship seen from outside, drawn per pixel at the screen's resolution;
+pitch lines every 10 deg, heading lines every 30 deg, N/E/S/W on the horizon, the orange heading
+chevron fixed at the centre, and the prograde / normal / radial / maneuver markers on the ball),
+with the heading readout, the speed box (Surface below the atmosphere top, Orbit above), a pitch
+readout, a throttle gauge, the hold modes (H) with the pointing error, and the node countdown /
+burn time / start / delta-v left with a bar (or Ap / Pe without a node). Altitude sits at top
+centre with on-rails and impact notes. The ship's roll comes from the Flight Computer's top (or,
+when that is the thrust axis, the side opposite its front), sent as `top` in telemetry (registrar
+"3"). While piloting, the hotbar, hearts, food, armour and XP bars are hidden.
+
+**Flying from the map.** In flight the navball cluster also shows on the M map (bottom right),
+and the ship can be flown from there: WASD / QE steer, R / F throttle, Z full, X cut, H hold
+(keys are read from the keyboard directly, since Minecraft doesn't update key bindings while a
+screen is open; Ctrl+key doesn't steer). Delta-v is set with the node's handles. The map's view
+is fixed in space while flying: the planet turns under it (redrawn whenever that moves the picture
+half a pixel), so the orbit holds still on screen like KSP's map view.
+
+**Map view frame (G, or click the "View:" button).** Space-fixed is the default: the view holds
+still against the stars and the planet turns under it, so the orbit holds still on screen.
+Planet-fixed holds the view over the ground; the orbit then drifts west as the planet turns.
+Space-fixed keeps up by turning the view whenever the planet's turn would move the globe's rim
+by a quarter pixel (about every 0.5 s); an earlier version measured that move at the view's centre
+latitude, which near a pole made it update only every 12 s to 2 minutes, so the orbit appeared to
+drift with the ground and snap back. A starfield (fixed inertial directions, seen past the globe)
+shows the frame: still in space-fixed, wheeling slowly in planet-fixed.
+These small turns no longer cause a blurry quick redraw: the sharp picture stays on screen while
+the next one is drawn in the background (an unfinished one is completed rather than restarted),
+and everything drawn over the map (orbit, track, stars, grid, cursor) uses the longitude of the
+picture actually showing, so it all stays lined up. Dragging and zooming still redraw at once.
+Display only: the ship, orbit, node and simulation are untouched. G was checked first: no
+binding in the options and no other use in the mod; it is a normal rebindable key binding
+(`key.spacemod.map_frame`).
+
+**Predicted ground track.** The point under the ship over the next two orbital periods
+(`NodePlanner.drawGroundTrack`): each predicted position is turned into the planet's frame with
+the planet's rotation at that predicted time, so each orbit's track lands about 360 x P / day
+further west (25.6 deg per orbit at 300 m). It follows the post-burn orbit after a node, ends at
+an impact (red X with its time), and on an escape path stops after 600 s or 20 planet radii.
+Drawn dashed in pale yellow on the ground (the second orbit fainter), with direction chevrons and
+time ticks ("+1:00") at round intervals, under the solid blue orbit; the panel has a legend.
+Offline test: `tools/orbit-tests/GroundTrackTest` (westward shift per orbit exact, impact end
+matches the predicted impact time, escape bound).
+
+**Diagnostic logs are off by default.** Client: `[debug] diagnosticLogs` in
+`spacemod-globe-client.toml` (globe draw times, slow frames, map recorder notes, the map's
+frame-lock check). Server: `diagnostics` in `spacemod-server.toml` (calibration, probes, traces,
+slow ticks, view rebuilds, pilot tickets) now defaults to false (the dev run's config was set to
+false too). Event logs (rails on/off, maneuver done, seat mounts) still appear.
+
+**Less thrust in space.** `spaceThrustScale` (server config, default 0.1) scales engine thrust
+above the atmosphere, fading in over its top 100 m so launches keep full power. With one engine
+on a 38.5-mass craft, full thrust was 39 m/s^2 against a 70 m/s orbit (a 0.2 s burn moved Ap by
+thousands of metres); now 3.9 m/s^2. Burn-time estimates use it.
+
+**Maneuver node.** One node per ship:
+- Click the orbit to place it (or N, at the next apoapsis). Drag the blue diamond along the path.
+- Drag its six handles to add delta-v: gold prograde / retrograde, purple normal / antinormal,
+  cyan radial out / in (filled = plus, hollow = minus). 0.1 m/s per pixel; shift x10, ctrl x0.1.
+- Keys: arrows nudge the time, 1 / 2 snap to Ap / Pe, Backspace zeroes the delta-v (WASD/QE
+  steer the ship in the map).
+- Cancelling: the panel's Delete node button, Del or N, or right-click the node removes it;
+  Revert (Ctrl+Z) restores the node as it was when the map was opened.
+- Orange path = orbit after the burn (now drawn in its true 3D plane), with new Pe / Ap / e /
+  inclination.
+- Burn time = delta-v / (engines x engineThrust / mass) at full throttle, start at T - half,
+  countdowns, and the delta-v left as the server counts it.
+- When the burn is done (under 0.1 m/s left, or overshot) the server removes the node and turns
+  a MANEUVER hold off. While burning, the orange path uses only the delta-v left; an open map
+  follows the server's node whenever you're not editing it.
+- Hold modes on the HUD are KSP-style symbol buttons (off, prograde, retrograde, normal,
+  antinormal, radial out, radial in, maneuver); in the map they can be clicked.
+- The server fixes the node's delta-v as an inertial vector when it is set or edited, then counts
+  what the engines apply (velocity change beyond a free coast, thrusting ticks only). The
+  MANEUVER hold points along what is left; throttle is manual.
+
+**Instant-burn preview: limits.** The preview treats the burn as instantaneous. Measured against
+a simulated finite burn held fixed along the node direction (`tools/orbit-tests/ManeuverTest`,
+on a 300 m orbit with an 85 s period): a burn over 4 deg of the orbit put the new apoapsis 0.07%
+of the raise off; 17 deg, 1.2%; 84 deg, 22%; 169 deg, 54%. So the map says nothing below 5 deg,
+"approximate, start at T-x" up to 20 deg, and "unreliable, split it" beyond. Circularisation and
+a 30 deg plane change behave the same way (0.7 s burn: exact; 18 s burn at 2 m/s^2: 2 deg of
+inclination left). Our orbits are short (minutes), so even modest burns span many degrees.
+
+**Not yet:** the node and hold are not saved with the world (lost on reload); applied delta-v
+includes atmospheric drag if burning low; no auto-throttle or auto-cutoff; mass is constant (no
+fuel); one node only.
+
+## Deferred work (recorded Nov 27)
+- **Local server day/night.** The client sky and globe follow the local sun (Celestial / SkyMath),
+  but gameplay still uses the global clock in places. Before changing any of them, inspect each
+  real check in the code rather than assuming it follows `Level.getDayTime()`: mob spawning
+  (light level from sky darkness vs. explicit time checks), undead burning (`isSunBurnTick`),
+  beds and sleeping, phantoms, villager schedules, daylight detectors, crop/sapling growth
+  (light), weather/thunder, and other mods' time checks. Some read skyDarken (a level-wide
+  value), some the time of day, some only block light.
+- **Visual polish.** Sky/globe details: atmosphere limb glow, terminator softness, night-side city
+  lights, moon on the globe, better water underlay blending, marker icons as textures.
+
+## Ideas / next steps
+- Real moon terrain (noise settings, craters) instead of flat
+- Orbit/space dimension with zero gravity, travel by reaching a height limit
+- Rocket engine blocks (look at Create Propulsion: Simulated for thruster examples)
+- More bodies: Minmus-style tiny moon, Duna-style red planet with thin air

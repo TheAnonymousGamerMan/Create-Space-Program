@@ -1,0 +1,477 @@
+package com.spacemod.orbit;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Plans the burn that takes a craft from an orbit about one body to another body (Nov 30): a
+ * maneuver node (time, prograde, normal, radial delta-v) found by search over patched-conic
+ * coasts (SolarSystem.coast), aimed at a periapsis a chosen height above the target. Pure maths.
+ *
+ * Two cases:
+ *  - the target goes round the same parent as home (Overworld -> Mars, both round the Sun): the
+ *    burn leaves home's sphere of influence on a hyperbola whose excess speed carries the craft
+ *    into a Hohmann transfer, at the next transfer window (SolarSystem.nextHohmann). The node goes
+ *    where the escape hyperbola points the right way, one escape time before the window;
+ *  - the target goes round home (Overworld -> Moon, or Sun -> Mars from a low orbit round the Sun,
+ *    Dec 5): a Hohmann-like burn up to the target's distance, timed so the target is there on
+ *    arrival (scanned over the next parking orbits). Round the Sun on a path that already reaches
+ *    the target's orbit, a small correction instead.
+ *
+ * Search: first a scan of node times along one parking orbit with the escape speed from
+ * vis-viva, scored by the closest approach to the target's centre (cheap, the target's own
+ * gravity ignored); then a refinement of all four numbers by a shrinking pattern search on the
+ * full patched-conic coast, scored by how far the periapsis about the target is from the aim
+ * (or, if the path misses its sphere of influence, how far from it the path passes).
+ *
+ * All states are canonical (SolarSystem); the craft's starting state is given about home in home's
+ * local axes (as telemetry and Flight have it). Times are the craft's own clock.
+ */
+public final class TransferPlanner {
+    private TransferPlanner() {}
+
+    /**
+     * The plan. ok: the coast enters the target's sphere of influence with a periapsis above its
+     * surface. nodeTime and pro/nrm/rad as a maneuver node; arrive: time of entering the target's
+     * sphere of influence; peAlt: periapsis above the target's surface on arrival (m); peTime;
+     * missKm: closest approach to the target's centre if it misses (km); windowTime: the transfer
+     * window used (siblings) or NaN; note: a sentence for the player.
+     */
+    public record Plan(boolean ok, double nodeTime, double pro, double nrm, double rad, double arrive, double peAlt,
+                       double peTime, double missKm, double windowTime, int evaluations, String note) {
+        public double dv() { return Math.sqrt(pro * pro + nrm * nrm + rad * rad); }
+    }
+
+    /** Result of coasting one candidate. */
+    private record Shot(double cost, boolean entered, double arrive, double peAlt, double peTime, double miss) {}
+
+    /**
+     * home: the body the craft orbits now; target: where to go; t: now; rL, vL: the craft about home
+     * (home's local axes); aimAlt: wanted periapsis above the target's surface (m).
+     */
+    public static Plan plan(SolarSystem sys, SolarSystem.Body home, SolarSystem.Body target, double t, D3 rL, D3 vL, double aimAlt) {
+        if (target == home) return fail("You are already round " + home.name + ".");
+        D3 r0 = home.fromLocal(rL), v0 = home.fromLocal(vL);
+        Orbit o = Orbit.of(home.mu, r0, v0);
+        if (!o.closed()) return fail("Plan from a closed orbit round " + home.name + " (you are escaping it already).");
+        double P = o.period();
+        boolean sibling = target.parent == home.parent && home.parent != null;
+        boolean child = target.parent == home;
+        if (!sibling && !child) return fail("Automatic plans go from a planet to its neighbour (Overworld -> Mars) or to its moon.");
+        Ctx x = new Ctx(sys, home, target, t, r0, v0, aimAlt);
+        if (home.parent == null) {
+            // round the Sun: already on a path that reaches the target's orbit -> a correction; from
+            // any other orbit (a low one after the Sun's surface, Dec 5) a Hohmann-like transfer out
+            // (or in) to its distance, timed so the target is there, as from a planet to its moon
+            double a = target.orbit.a();
+            if (o.ra >= a - target.soi && o.rp <= a + target.soi) return correction(x, P);
+            x.fromParent = true;
+        }
+
+        List<double[]> ranges = new ArrayList<>(); // {from, to, window}
+        if (sibling) {
+            // The speed the craft keeps when it leaves home's sphere of influence is what carries it to
+            // the target: aim it at the Hohmann excess speed. On these small worlds home's gravity is
+            // still strong at the edge of its sphere of influence (the Overworld's: 21 m/s escape
+            // speed there against a 9 m/s Hohmann excess), so even the least escape leaves faster
+            // than a Hohmann transfer needs, and the trip is quicker than Hohmann's.
+            double vh = Math.abs(hohmannExcess(sys, home, target));
+            double vEdge2 = 2 * home.mu / home.soi;
+            x.vInf = Math.sqrt(Math.max(vh * vh - vEdge2, 0.05 * vEdge2));
+            double vLeave = Math.sqrt(x.vInf * x.vInf + vEdge2);
+            double rp = r0.length();
+            double esc = escapeTime(home, rp, x.vInf);
+            // 1a. when to leave home's sphere of influence: scan one synodic period with a stand-in
+            // path (leaving home along its own motion at vLeave), scored by its closest approach
+            double syn = sys.synodic(home, target);
+            double first = t + 0.5 * P + esc;
+            int nScan = 360;
+            double[] d = new double[nScan + 1];
+            for (int i = 0; i <= nScan; i++) {
+                double tl = first + syn * i / nScan;
+                D3 vh0 = home.velocity(tl);
+                SolarSystem.State s0 = new SolarSystem.State(tl, home.position(tl).add(vh0.normalize().scale(home.soi)),
+                        vh0.add(vh0.normalize().scale(vLeave)), home.parent);
+                d[i] = x.closest(s0, s0.t() + x.horizon());
+            }
+            // the three best local minima (the earliest good one is usually the first window)
+            List<Integer> minima = new ArrayList<>();
+            for (int i = 0; i <= nScan; i++) {
+                boolean min = (i == 0 || d[i] <= d[i - 1]) && (i == nScan || d[i] <= d[i + 1]);
+                if (min) minima.add(i);
+            }
+            minima.sort((i, j) -> Double.compare(d[i], d[j]));
+            for (int k = 0; k < Math.min(3, minima.size()); k++) {
+                double leave = first + syn * minima.get(k) / nScan, burnAt = leave - esc;
+                ranges.add(new double[]{burnAt - 0.6 * P, burnAt + 0.6 * P, leave});
+            }
+        } else {
+            double from = t + Math.min(60, 0.25 * P);
+            ranges.add(new double[]{from, from + 1.3 * synodic(P, target.orbit.period()), Double.NaN});
+        }
+
+        Plan best = null;
+        double bestScore = Double.POSITIVE_INFINITY;
+        for (double[] range : ranges) {
+            Plan q = refine(x, range[0], range[1], range[2], P, 96);
+            // a good plan beats any failed one; among good ones the cheapest, then the earliest
+            double score = (q.ok() ? 0 : 1e9 + q.missKm()) + q.dv() + 1e-4 * (q.nodeTime() - t);
+            if (score < bestScore) { bestScore = score; best = q; }
+            if (q.ok() && ranges.size() > 1 && range == ranges.get(0)) {
+                // the best stand-in window worked: still look at the others only if this one is costly
+                if (q.dv() < 1.15 * Math.sqrt(Math.pow(x.vInf, 2) + 2 * home.mu / r0.length()) - Math.sqrt(home.mu / r0.length()) + 2) break;
+            }
+        }
+        // nothing found: try again, scanning on other grids (the search can settle in a poor corner;
+        // Nov 30: from a polar orbit about a third of repeated plans missed)
+        for (int steps : new int[]{151, 67, 233}) {
+            if (best != null && best.ok()) break;
+            for (double[] range : ranges) {
+                Plan q = refine(x, range[0], range[1], range[2], P, steps);
+                double score = (q.ok() ? 0 : 1e9 + q.missKm()) + q.dv() + 1e-4 * (q.nodeTime() - t);
+                if (score < bestScore) { bestScore = score; best = q; }
+                if (q.ok()) break;
+            }
+        }
+        return best;
+    }
+
+    private static Plan refine(Ctx x, double from, double to, double windowTime, double P, int steps) {
+        SolarSystem.Body target = x.target;
+
+        // 1. scan node times; the target's gravity ignored. Siblings: at each time the burn that puts the
+        // escape hyperbola's way out along home's motion at the planned excess speed (any plane, so
+        // inclined parking orbits work too); a moon: a vis-viva prograde burn up to its distance
+        double best = Double.POSITIVE_INFINITY;
+        double[] p = {from, 0, 0, 0};
+        D3 out = Double.isFinite(windowTime) ? x.home.velocity(windowTime).normalize() : null;
+        x.dvRef = Math.max(1, Math.abs(guessPrograde(x, from)));
+        for (int i = 0; i <= steps; i++) {
+            double tb = from + (to - from) * i / steps;
+            List<double[]> seeds = new ArrayList<>();
+            seeds.add(new double[]{tb, guessPrograde(x, tb), 0, 0});
+            if (out != null) {
+                Kepler.State at = Kepler.propagate(x.home.mu, x.r0, x.v0, Math.max(0, tb - x.t));
+                D3 vNew = ejection(x.home.mu, at.r(), out, x.vInf, at.v());
+                if (vNew != null) {
+                    Maneuver.Frame fr = Maneuver.frame(at);
+                    D3 dv = vNew.sub(at.v());
+                    seeds.add(new double[]{tb, dv.dot(fr.prograde()), dv.dot(fr.normal()), dv.dot(fr.radial())});
+                }
+            }
+            for (double[] q : seeds) {
+                double c = x.scoreMiss(q);
+                if (c < best) { best = c; p = q; }
+            }
+        }
+        // a finer look round the best scan point
+        double dT = (to - from) / steps;
+        double size = Math.max(0.5, 0.05 * Math.sqrt(p[1] * p[1] + p[2] * p[2] + p[3] * p[3]));
+        double[] scale = {dT, size, size, size};
+        p = search(x::scoreMiss, p, scale, 40, 1e-3);
+
+        // 2. the full patched coast, aiming the periapsis: all four numbers
+        double sc = Math.max(0.05, 0.01 * Math.abs(p[1]));
+        double[] full = search(xs -> x.shoot(xs[0], xs[1], xs[2], xs[3]).cost + 0.01 * Math.sqrt(xs[1] * xs[1] + xs[2] * xs[2] + xs[3] * xs[3]) / x.dvRef, p,
+                new double[]{Math.max(1, 0.01 * P), sc, sc, sc}, 160, 1e-4);
+        Shot s = x.shoot(full[0], full[1], full[2], full[3]);
+        // in, but the periapsis far from the aim: a last search on the periapsis alone, staying in
+        if (s.entered && Math.abs(s.peAlt - x.aimAlt) > 0.25 * x.aimAlt + 50) {
+            double sm = Math.max(0.02, 0.003 * Math.abs(full[1]));
+            full = search(xs -> {
+                Shot q = x.shoot(xs[0], xs[1], xs[2], xs[3]);
+                return q.entered ? Math.abs(q.peAlt - x.aimAlt) : 1e12;
+            }, full, new double[]{Math.max(0.5, 0.002 * P), sm, sm, sm}, 160, 1e-4);
+            s = x.shoot(full[0], full[1], full[2], full[3]);
+        }
+        boolean ok = s.entered && s.peAlt > 0;
+        String note;
+        if (ok) {
+            note = String.format("Burn %.1f m/s at the node; reaches %s's sphere of influence in %s, periapsis %.0f m above its surface.",
+                    Math.sqrt(full[1] * full[1] + full[2] * full[2] + full[3] * full[3]), target.name, duration(s.arrive - full[0]), s.peAlt)
+                    + (s.peAlt > 3 * x.aimAlt + 200 ? " Plan again once on the way for a small correction to bring the periapsis down." : "");
+        } else if (s.entered) {
+            note = String.format("Reaches %s but the periapsis is %.0f m below its surface: adjust the node by hand.", target.name, -s.peAlt);
+        } else {
+            note = String.format("No encounter found: the best path passes %.1f km from %s.", s.miss / 1000, target.name);
+        }
+        return new Plan(ok, full[0], full[1], full[2], full[3], s.arrive, s.peAlt, s.peTime, s.miss / 1000, windowTime, x.evaluations, note);
+    }
+
+    /**
+     * Already on the way (round the Sun): a small course correction soon, aimed at the periapsis on
+     * this trip's encounter (not a later one), the cheapest found.
+     */
+    private static Plan correction(Ctx x, double P) {
+        x.dvRef = 1.0;
+        double[] best = null;
+        double bestC = Double.POSITIVE_INFINITY;
+        for (double lead : new double[]{60, 300, 900}) {
+            double[] start = {x.t + lead, 0, 0, 0};
+            double[] q = search(xs -> xs[0] < x.t + 30 ? 1e9 : x.shoot(xs[0], xs[1], xs[2], xs[3]).cost
+                            + 0.02 * Math.sqrt(xs[1] * xs[1] + xs[2] * xs[2] + xs[3] * xs[3]),
+                    start, new double[]{Math.min(600, lead), 1, 1, 1}, 200, 1e-4);
+            double c = x.shoot(q[0], q[1], q[2], q[3]).cost + 0.02 * Math.sqrt(q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+            if (c < bestC) { bestC = c; best = q; }
+        }
+        Shot s = x.shoot(best[0], best[1], best[2], best[3]);
+        boolean ok = s.entered && s.peAlt > 0;
+        double dv = Math.sqrt(best[1] * best[1] + best[2] * best[2] + best[3] * best[3]);
+        String note = ok ? String.format("Correction %.2f m/s at the node; reaches %s's sphere of influence in %s, periapsis %.0f m above its surface.",
+                dv, x.target.name, duration(s.arrive - best[0]), s.peAlt)
+                : String.format("No correction found: the best path passes %.1f km from %s.", s.miss / 1000, x.target.name);
+        return new Plan(ok, best[0], best[1], best[2], best[3], s.arrive, s.peAlt, s.peTime, s.miss / 1000, Double.NaN, x.evaluations, note);
+    }
+
+    private static Plan fail(String why) {
+        return new Plan(false, Double.NaN, 0, 0, 0, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, 0, why);
+    }
+
+    /**
+     * The velocity at r (about a body of parameter mu) on the hyperbola that leaves with excess speed
+     * vInf along the unit direction out, in the plane of r and out, closest to vOld; null if none.
+     * In that plane, with f the true anomaly at r and f_inf = acos(-1/e) the asymptote's: f = f_inf
+     * - angle(r, out); r = p / (1 + e cos f), e^2 = 1 + p vInf^2 / mu; solved for p.
+     */
+    static D3 ejection(double mu, D3 r, D3 out, double vInf, D3 vOld) {
+        double rm = r.length();
+        D3 ur = r.scale(1 / rm);
+        D3 side = out.sub(ur.scale(out.dot(ur)));
+        if (side.length() < 1e-6) return null; // straight out along r
+        D3 u2 = side.normalize();
+        double theta = Math.atan2(out.dot(u2), out.dot(ur)); // (0, pi)
+        java.util.function.DoubleUnaryOperator g = pp -> {
+            double e = Math.sqrt(1 + pp * vInf * vInf / mu);
+            double f = Math.acos(-1 / e) - theta;
+            return pp / (1 + e * Math.cos(f)) - rm;
+        };
+        // roots on a log grid of p, each closed in by bisection; keep the one needing the least change
+        D3 bestV = null;
+        double bestDv = Double.POSITIVE_INFINITY;
+        double lo = 1e-3 * rm, prev = g.applyAsDouble(lo);
+        for (int i = 1; i <= 120; i++) {
+            double hi = lo * Math.pow(1e7, 1.0 / 120), gh = g.applyAsDouble(hi);
+            if (Double.isFinite(prev) && Double.isFinite(gh) && prev * gh <= 0) {
+                double a = lo, b = hi, ga = prev;
+                for (int k = 0; k < 60; k++) {
+                    double m = 0.5 * (a + b), gm = g.applyAsDouble(m);
+                    if (ga * gm <= 0) b = m; else { a = m; ga = gm; }
+                }
+                double pp = 0.5 * (a + b), e = Math.sqrt(1 + pp * vInf * vInf / mu);
+                double f = Math.acos(-1 / e) - theta, h = Math.sqrt(mu * pp);
+                D3 v = ur.scale(mu / h * e * Math.sin(f)).add(u2.scale(h / rm));
+                double dv = v.sub(vOld).length();
+                if (dv < bestDv) { bestDv = dv; bestV = v; }
+            }
+            lo = hi;
+            prev = gh;
+        }
+        return bestV;
+    }
+
+    /** Hohmann excess speed leaving home's orbit for target's (both round the same parent; + outward). */
+    public static double hohmannExcess(SolarSystem sys, SolarSystem.Body home, SolarSystem.Body target) {
+        double mu = home.parent.mu, r1 = home.orbit.a(), r2 = target.orbit.a();
+        double vT = Math.sqrt(mu * (2 / r1 - 2 / (r1 + r2)));
+        return vT - Math.sqrt(mu / r1);
+    }
+
+    /** Time from a periapsis at rp to home's SOI on a hyperbola with excess speed vInf. */
+    static double escapeTime(SolarSystem.Body home, double rp, double vInf) {
+        double mu = home.mu;
+        double v = Math.sqrt(vInf * vInf + 2 * mu / rp);
+        Orbit h = Orbit.of(mu, new D3(rp, 0, 0), new D3(0, 0, v));
+        // true anomaly at the SOI radius: r = p / (1 + e cos f)
+        double c = (h.p / home.soi - 1) / h.e;
+        if (c < -1 || c > 1) return 0;
+        double f = Math.acos(c);
+        double dt = h.timeToTrueAnomaly(f);
+        return Double.isFinite(dt) ? dt : 0;
+    }
+
+    static double synodic(double p1, double p2) {
+        return 1.0 / Math.abs(1.0 / p1 - 1.0 / p2);
+    }
+
+    /** Vis-viva prograde burn at tb: to the Hohmann escape speed (sibling) or up to the target's distance (child). */
+    static double guessPrograde(Ctx x, double tb) {
+        Kepler.State s = Kepler.propagate(x.home.mu, x.r0, x.v0, tb - x.t);
+        double r = s.r().length(), v = s.v().length();
+        double want;
+        if (x.target.parent == x.home) {
+            double ra = x.target.orbit.a();
+            want = Math.sqrt(x.home.mu * (2 / r - 2 / (r + ra)));
+        } else {
+            want = Math.sqrt(x.vInf * x.vInf + 2 * x.home.mu / r);
+        }
+        return want - v;
+    }
+
+    /** A minimal pattern search: tries +-scale on each coordinate, halves the steps when nothing helps. */
+    static double[] search(java.util.function.ToDoubleFunction<double[]> f, double[] start, double[] scale, int rounds, double minShare) {
+        double[] p = start.clone(), s = scale.clone();
+        double best = f.applyAsDouble(p);
+        double[] s0 = scale.clone();
+        for (int r = 0; r < rounds; r++) {
+            boolean better = false;
+            for (int i = 0; i < p.length; i++) {
+                if (s[i] <= 0) continue;
+                for (int sign = -1; sign <= 1; sign += 2) {
+                    double[] q = p.clone();
+                    q[i] += sign * s[i];
+                    double c = f.applyAsDouble(q);
+                    if (c < best) { best = c; p = q; better = true; break; }
+                }
+            }
+            if (!better) {
+                boolean any = false;
+                for (int i = 0; i < s.length; i++) { s[i] *= 0.5; if (s[i] > s0[i] * minShare) any = true; }
+                if (!any) break;
+            }
+        }
+        return p;
+    }
+
+    static String duration(double s) {
+        if (!Double.isFinite(s)) return "?";
+        long m = Math.round(s / 60);
+        return m >= 60 ? String.format("%dh %02dm", m / 60, m % 60) : m + " min";
+    }
+
+    /** One planning problem. */
+    static final class Ctx {
+        final SolarSystem sys;
+        final SolarSystem.Body home, target;
+        final double t, aimAlt;
+        final D3 r0, v0; // canonical, relative to home
+        int evaluations;
+        double vInf; // planned excess speed leaving home (siblings)
+        double dvRef = 1; // the size of a plain burn there, to weigh delta-v against a miss
+        boolean fromParent; // a transfer from an orbit round the Sun to a planet (not a correction)
+
+        /** The stand-in score: a miss well inside the target's sphere of influence is as good as a hit; then the cheapest. */
+        double scoreMiss(double[] q) {
+            double miss = missOnly(q[0], q[1], q[2], q[3]);
+            double dv = Math.sqrt(q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+            return Math.max(0, miss - 0.5 * target.soi) / target.soi + 0.5 * dv / dvRef;
+        }
+
+        Ctx(SolarSystem sys, SolarSystem.Body home, SolarSystem.Body target, double t, D3 r0, D3 v0, double aimAlt) {
+            this.sys = sys; this.home = home; this.target = target; this.t = t; this.r0 = r0; this.v0 = v0; this.aimAlt = aimAlt;
+        }
+
+        /** The craft's canonical state just after the node. */
+        SolarSystem.State afterNode(double tb, double pro, double nrm, double rad) {
+            Kepler.State at = Kepler.propagate(home.mu, r0, v0, Math.max(0, tb - t));
+            D3 dv = Maneuver.dvInertial(at, pro, nrm, rad);
+            return SolarSystem.State.fromRelative(Math.max(tb, t), home, at.r(), at.v().add(dv));
+        }
+
+        /** How long to look after the node. */
+        double horizon() {
+            if (home.parent == null && !fromParent) return 0.6 * target.orbit.period(); // a correction: this trip only
+            if (target.parent == home) return 3 * Math.PI * Math.sqrt(Math.pow(target.orbit.a(), 3) / home.mu) + 600;
+            double a = 0.5 * (home.orbit.a() + target.orbit.a());
+            return 1.6 * Math.PI * Math.sqrt(a * a * a / home.parent.mu) + 4 * 3600;
+        }
+
+        /**
+         * Closest approach to the target's centre (m), ignoring the target's gravity: coast about home
+         * until its SOI is left (siblings), then plain Kepler about the parent; sampled, then refined.
+         */
+        double missOnly(double tb, double pro, double nrm, double rad) {
+            evaluations++;
+            SolarSystem.State s = afterNode(tb, pro, nrm, rad);
+            SolarSystem.Body centre = target.parent; // the body both paths are about for the miss
+            double end = s.t() + horizon();
+            if (target.parent != home) {
+                // leave home's sphere of influence first (two-body about home)
+                Orbit o = Orbit.of(home.mu, s.relR(), s.relV());
+                if (o.closed() && o.ra < home.soi) return 1e12 + (home.soi - o.ra); // never leaves
+                double c = (o.p / home.soi - 1) / o.e;
+                double f = Math.acos(Math.max(-1, Math.min(1, c)));
+                double dt = o.timeToTrueAnomaly(f);
+                if (!Double.isFinite(dt)) return 1e12;
+                s = s.coast(dt).rebase(home.parent);
+            } else {
+                Orbit o = Orbit.of(home.mu, s.relR(), s.relV());
+                double ra = o.closed() ? o.ra : Double.POSITIVE_INFINITY;
+                double need = target.orbit.a() - target.soi;
+                if (ra < need) return 1e11 + (need - ra);
+            }
+            return closest(s, end);
+        }
+
+        /** Closest approach (m) to the target's centre of a coast about the target's parent from s until end. */
+        double closest(SolarSystem.State s, double end) {
+            SolarSystem.Body centre = target.parent;
+            // sample the distance to the target, then refine round the best sample
+            int n = 240;
+            double h = (end - s.t()) / n, bestD = Double.POSITIVE_INFINITY, bestT = s.t();
+            for (int i = 0; i <= n; i++) {
+                double tt = s.t() + i * h;
+                double d = dist(s, centre, tt);
+                if (d < bestD) { bestD = d; bestT = tt; }
+            }
+            double lo = Math.max(s.t(), bestT - h), hi = Math.min(end, bestT + h);
+            for (int k = 0; k < 40; k++) {
+                double m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3;
+                if (dist(s, centre, m1) < dist(s, centre, m2)) hi = m2; else lo = m1;
+            }
+            return dist(s, centre, 0.5 * (lo + hi));
+        }
+
+        private double dist(SolarSystem.State s, SolarSystem.Body centre, double tt) {
+            Kepler.State k = Kepler.propagate(centre.mu, s.r().sub(centre.position(s.t())), s.v().sub(centre.velocity(s.t())), tt - s.t());
+            D3 craft = k.r().add(centre.position(tt));
+            return craft.sub(target.position(tt)).length();
+        }
+
+        /** The full patched-conic coast after the node: does it enter the target's SOI, and where is the periapsis. */
+        Shot shoot(double tb, double pro, double nrm, double rad) {
+            evaluations++;
+            SolarSystem.State s = afterNode(tb, pro, nrm, rad);
+            double end = s.t() + horizon();
+            double miss = Double.POSITIVE_INFINITY;
+            List<SolarSystem.State> sw = new ArrayList<>();
+            int guard = 0;
+            while (s.t() < end && guard++ < 4000) {
+                // small steps near bodies, bigger ones about the Sun
+                double step = s.ref().parent == null ? 120 : 20;
+                if (target.parent == s.ref()) {
+                    // near the target's sphere of influence, steps short enough not to jump a grazing
+                    // pass through its edge (Nov 30: plans settled 15.5 km out, exactly on Mars's edge,
+                    // the crossing hidden inside a 120 s step)
+                    double gap = s.r().sub(target.position(s.t())).length() - target.soi;
+                    double rel = Math.max(0.5, s.v().sub(target.velocity(s.t())).length());
+                    step = Math.max(2, Math.min(step, 0.5 * Math.max(0, gap) / rel));
+                }
+                sw.clear();
+                SolarSystem.State n = sys.coast(s, Math.min(step, end - s.t()), step, 0.05, sw);
+                for (SolarSystem.State w : sw) {
+                    if (w.ref() == target) {
+                        Orbit o = Orbit.of(target.mu, w.relR(), w.relV());
+                        double peAlt = o.rp - target.radius;
+                        double tp = o.timeToPeriapsis();
+                        // moving away already (periapsis passed): the entry point is the closest
+                        if (!Double.isFinite(tp)) { peAlt = w.relR().length() - target.radius; tp = 0; }
+                        // any entry scores below any miss (under 1): a grazing entry with a far periapsis
+                        // must still beat passing just outside (Nov 30: that cost more, so plans
+                        // settled exactly on the edge of Mars's sphere of influence and never got in)
+                        double off = Math.abs(peAlt - aimAlt) / target.radius;
+                        double cost = off / (1 + off);
+                        return new Shot(cost, true, w.t(), peAlt, w.t() + tp, w.relR().length());
+                    }
+                }
+                if (n.relR().length() < n.ref().radius) {
+                    if (n.ref() == target) return new Shot(0.99, true, n.t(), -1, n.t(), 0);
+                    return new Shot(1e6, false, Double.NaN, Double.NaN, Double.NaN, miss); // crashed into something else
+                }
+                miss = Math.min(miss, n.r().sub(target.position(n.t())).length());
+                s = n;
+            }
+            // missed: how far outside the target's SOI it passed, in target radii, plus a constant so any hit is better
+            return new Shot(1 + Math.max(0, miss - target.soi) / target.soi, false, Double.NaN, Double.NaN, Double.NaN, miss);
+        }
+    }
+}

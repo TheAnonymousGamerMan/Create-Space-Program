@@ -1,0 +1,87 @@
+package com.spacemod.content;
+
+import com.spacemod.flight.Craft;
+import com.spacemod.flight.Flight;
+import com.spacemod.flight.FlightConfig;
+import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
+import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
+import dev.ryanhcode.sable.api.physics.mass.MassData;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import org.joml.Vector3d;
+
+/**
+ * Attitude control (built-in reaction wheels): steers the ship's turn rate, measured against
+ * space (not the turning ground), to the pilot's input; with no input it holds the rotation at
+ * zero. W/S pitch the nose down/up, A/D yaw left/right, Q/E roll left/right.
+ */
+public class FlightComputerBlockEntity extends BlockEntity implements BlockEntitySubLevelActor {
+    public FlightComputerBlockEntity(BlockPos pos, BlockState state) {
+        super(SpaceBlocks.FLIGHT_COMPUTER_BE.get(), pos, state);
+    }
+
+    /** The craft's nose, top and right in the ship's own axes. */
+    public Vector3d[] axes() {
+        BlockState s = getBlockState();
+        Direction fwd = s.getValue(FlightComputerBlock.FACING);
+        Direction top = fwd.getAxis().isVertical() ? s.getValue(FlightComputerBlock.TOP) : Direction.UP;
+        if (fwd == Direction.DOWN) top = top.getOpposite();
+        Vector3d f = new Vector3d(fwd.getStepX(), fwd.getStepY(), fwd.getStepZ());
+        Vector3d u = new Vector3d(top.getStepX(), top.getStepY(), top.getStepZ());
+        Vector3d r = f.cross(u, new Vector3d());
+        return new Vector3d[]{f, u, r};
+    }
+
+    @Override
+    public void sable$physicsTick(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep) {
+        Craft c = Flight.craft(subLevel);
+        if (c == null || handle == null) return;
+        MassData mass = subLevel.getMassTracker();
+        if (mass == null || mass.isInvalid()) return;
+        Vector3d[] a = axes();
+        double rate = FlightConfig.TURN_RATE.get();
+        // wanted turn rate (ship axes): pitch up turns the nose towards the top, yaw right towards the right
+        Vector3d want = new Vector3d()
+                .fma(rate * c.pitch, a[2])
+                .fma(-rate * c.yaw, a[1])
+                .fma(rate * c.roll, a[0]);
+        // Attitude hold: with no pitch/yaw input, turn the thrust axis onto the hold target
+        // (rate limited, braking in time: speed <= sqrt(2 a angle)); roll input still applies.
+        if (c.pitch == 0 && c.yaw == 0 && c.holdWorld != null) {
+            want = holdRate(c, a, subLevel, rate).fma(rate * c.roll, a[0]);
+        }
+        // current turn rate relative to space, in ship axes (the frame's own turning is not the ship's)
+        Vector3d w = handle.getAngularVelocity(new Vector3d());
+        w.sub(c.lastOmega.x(), c.lastOmega.y(), c.lastOmega.z());
+        subLevel.logicalPose().orientation().transformInverse(w);
+        Vector3d err = want.sub(w, new Vector3d());
+        double maxStep = FlightConfig.TURN_ACCELERATION.get() * timeStep;
+        double len = err.length();
+        if (len > maxStep) err.mul(maxStep / len);
+        Vector3d impulse = mass.getInertiaTensor().transform(err, new Vector3d());
+        handle.applyLinearAndAngularImpulse(new Vector3d(), impulse, true);
+    }
+
+    /** Wanted turn rate (ship axes) that brings the thrust axis (else the nose) onto the hold target. */
+    private static Vector3d holdRate(Craft c, Vector3d[] a, ServerSubLevel subLevel, double rate) {
+        Vector3d target = new Vector3d(c.holdWorld.x(), c.holdWorld.y(), c.holdWorld.z());
+        subLevel.logicalPose().orientation().transformInverse(target);
+        Vector3d axis = c.thrustLocal != null ? new Vector3d(c.thrustLocal.x(), c.thrustLocal.y(), c.thrustLocal.z()) : new Vector3d(a[0]);
+        Vector3d turn = axis.cross(target, new Vector3d());
+        double sin = turn.length(), cos = axis.dot(target);
+        double angle = Math.atan2(sin, cos);
+        if (angle < 1e-4) return new Vector3d();
+        if (sin < 1e-6) {
+            // pointing straight away: any perpendicular will do; prefer turning about the ship's top or right
+            Vector3d p = Math.abs(axis.dot(a[1])) < 0.9 ? a[1] : a[2];
+            turn = axis.cross(p, new Vector3d());
+        }
+        turn.normalize();
+        double brake = Math.sqrt(2.0 * 0.6 * FlightConfig.TURN_ACCELERATION.get() * angle);
+        double speed = Math.min(rate, Math.min(brake, 2.0 * angle));
+        return turn.mul(speed);
+    }
+}

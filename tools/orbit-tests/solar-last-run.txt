@@ -1,0 +1,54 @@
+--- world 4096: R_e 652, R_moon 326, GM_e 4.675e+06, GM_moon/GM_e 0.0409
+    Moon orbit a 8,801 m, sidereal T 2352 s (1.96 days); Moon SOI 2,450 m (7.5 R_moon)
+    Overworld orbit a 362,948 m, speed 95.0 m/s; Overworld SOI 26,412 m (3.00 x Moon orbit)
+    Overworld sidereal day 1142.9 s; Moon solar day (synodic) 2607 s = 2.17 Overworld days
+ok   Moon's SOI lies inside the Overworld's SOI (farthest Moon-SOI point 11,251 m; Overworld SOI 2.35 x that)
+--- world 16384: R_e 2608, R_moon 1304, GM_e 7.480e+07, GM_moon/GM_e 0.0409
+    Moon orbit a 35,203 m, sidereal T 4703 s (3.92 days); Moon SOI 9,802 m (7.5 R_moon)
+    Overworld orbit a 914,572 m, speed 239.4 m/s; Overworld SOI 66,555 m (1.89 x Moon orbit)
+    Overworld sidereal day 1142.9 s; Moon solar day (synodic) 5850 s = 4.87 Overworld days
+ok   Moon's SOI lies inside the Overworld's SOI (farthest Moon-SOI point 45,004 m; Overworld SOI 1.48 x that)
+--- ephemerides
+ok   velocities = d(position)/dt for every body (max rel. error 1.6e-10)
+ok   Overworld returns to the same place after one year (24,000 s)
+ok   at t = 0 the Sun is in direction +X from the Overworld (as the old fixed star)
+ok   Celestial.star now follows the Overworld's orbit
+ok   Overworld orbit is prograde (h along -Y, same sense as its spin)
+ok   Moon orbit inclination 5.000000 deg, prograde
+--- rotation
+ok   Overworld spin = Celestial sidereal rate (P = 1142.86 s)
+ok   Overworld measured solar day 1200.000 s (expect 1200)
+ok   Moon sidereal rotation period = its orbital period (2351.6 s)
+ok   Moon spin axis (local +Y) = minus its orbit's angular momentum direction, i.e. spin and orbit both prograde about the orbit pole
+ok   tidal lock: Overworld stays over Moon lon 0 / lat 0 for 3 years (max drift 1.2e-12 / 1.7e-14 deg)
+ok   Moon measured solar day 2607.1 s = 2.173 Overworld days (synodic formula 2607.1 s; orbital period 2351.6 s)
+ok   default world: Moon solar day 5849.7 s = 4.875 days (orbital period 4703.2 s)
+ok   Moon goes through all 8 phases in one synodic month (Celestial on the 4096 system)
+--- spheres of influence
+ok   point in low orbit -> Overworld
+ok   point near the Moon -> Moon
+ok   point past the Overworld's SOI -> Sun
+--- trans-lunar coast with SOI switches (heliocentric continuity)
+    LEO 300 m: 70.1 m/s, period 85 s; trans-lunar burn 24.1 m/s, half transfer 495 s
+ok   found a trans-lunar trajectory that enters the Moon's SOI
+    burn at t = 0 s; Moon SOI entered after 194 s (3.2 min)
+ok   at the switch: r_new = r_old + p_old(t) - p_new(t), v likewise (same t)
+ok   heliocentric path continuous across the switch (one tick later: 1.02e-04 m, 4.08e-03 m/s from the no-switch path)
+ok   switch found on the SOI boundary (|r - Moon| = 2450.426 m, SOI 2450.427 m)
+    Moon-relative arrival: speed 18.3 m/s, e 1.308, periapsis 329 m (Moon radius 326)
+ok   left the Moon's SOI after 231 s back to the Overworld, same heliocentric state
+--- escape to the Sun
+ok   a fast escape crosses into the Sun's SOI after 280 s (1 switches)
+ok   heliocentric path continuous at the Overworld -> Sun switch (6.91e-06 m after one tick)
+ok   Sun-relative = Overworld-relative + Overworld's heliocentric position/velocity at the same t
+--- physics bubble (shared frame)
+ok   ship at the anchor sits at the slot origin, at rest in Minecraft
+ok   Minecraft <-> canonical round trip
+ok   polar orbit, one full period in the bubble: anchor ship matches Kepler (0.0e+00 m), stayed at the slot origin (max 0.0e+00 m); the second ship stayed within 111 m (Y range limit 1,500)
+ok   second ship 50 m away: relative position after one orbit within 5.1e-03 m of the exact two-orbit answer (separation 40.3 m)
+    (without the tidal term the second ship would be off by 157.1 m after one orbit)
+ok   re-anchoring changes no canonical state
+ok   re-anchoring keeps relative Minecraft positions and velocities exactly
+ok   bubble changing reference body: nothing moves in Minecraft
+ok   bubbles around the Overworld and the Moon live in slots 100,000 m apart
+ALL PASSED

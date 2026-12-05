@@ -1,0 +1,46 @@
+package com.spacemod.client.sky;
+
+import com.spacemod.SpaceMod;
+import net.minecraft.client.renderer.DimensionSpecialEffects;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.RegisterDimensionSpecialEffectsEvent;
+
+import javax.annotation.Nullable;
+
+/**
+ * The Moon's sky effects ("effects": "spacemod:moon" in its dimension type): a normal sky (so
+ * LocalSkyRenderer draws it: black, stars, the Sun and the Overworld), no clouds, no sunrise
+ * glow, no fog tint. Nov 28: with vanilla's End effects the End sky was drawn instead and the
+ * Overworld never showed.
+ */
+public final class MoonEffects extends DimensionSpecialEffects {
+    public MoonEffects() {
+        super(Float.NaN, true, SkyType.NORMAL, false, false);
+    }
+
+    @Override
+    public Vec3 getBrightnessDependentFogColor(Vec3 fog, float brightness) {
+        return fog.multiply(brightness * 0.94F + 0.06F, brightness * 0.94F + 0.06F, brightness * 0.91F + 0.09F);
+    }
+
+    @Override
+    public boolean isFoggyAt(int x, int y) {
+        return false;
+    }
+
+    @Nullable
+    @Override
+    public float[] getSunriseColor(float timeOfDay, float partialTicks) {
+        return null;
+    }
+
+    public static void register(RegisterDimensionSpecialEffectsEvent e) {
+        e.register(SpaceMod.id("moon"), new MoonEffects());
+        // the space dimension too: its sky is drawn by LocalSkyRenderer from OrbitView (was the End sky)
+        e.register(SpaceMod.id("space"), new MoonEffects());
+        // Mars: the same (no vanilla clouds, no sunrise glow); its dusty sky and fog colours come from its biomes
+        e.register(SpaceMod.id("mars"), new MoonEffects());
+        // the Sun (Nov 30): the same; its glowing orange sky and fog come from its biomes
+        e.register(SpaceMod.id("sun"), new MoonEffects());
+    }
+}

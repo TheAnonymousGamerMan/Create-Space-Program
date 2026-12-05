@@ -1,0 +1,152 @@
+package com.spacemod.client;
+
+import com.spacemod.SpaceMod;
+import com.spacemod.planet.Planet;
+import com.spacemod.planet.Planets;
+import com.spacemod.planet.TruePosition;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.item.Items;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.CustomizeGuiOverlayEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.common.NeoForge;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Client-only: the minimap, the real position on the F3 screen (with the client's own
+ * coordinates moved to the bottom, since on a round planet they are just the player's private
+ * flat layout) and a lat/long readout above the hotbar while holding a compass.
+ */
+@Mod(value = SpaceMod.MODID, dist = Dist.CLIENT)
+public class SpaceModClient {
+
+    public SpaceModClient(IEventBus modEventBus, net.neoforged.fml.ModContainer container) {
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, com.spacemod.client.corner.CornerConfig.SPEC);
+        NeoForge.EVENT_BUS.addListener(com.spacemod.client.corner.CornerTour::registerCommand);
+        modEventBus.addListener(SpaceModClient::registerGuiLayers);
+        modEventBus.addListener(SpaceModClient::registerKeys);
+        modEventBus.addListener(com.spacemod.client.sky.MoonEffects::register);
+        com.spacemod.client.space.OrbitView.init();
+        com.spacemod.client.space.HandOffClient.init();
+        com.spacemod.client.ChunkWatchClient.init();
+        com.spacemod.client.flight.ReentryClient.init();
+        com.spacemod.client.flight.FlightClient.init(modEventBus);
+        com.spacemod.client.flight.FrameWatch.init();
+        // the distant planet (globe) seen from high up
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, com.spacemod.client.globe.GlobeConfig.SPEC, "spacemod-globe-client.toml");
+        com.spacemod.client.globe.GlobeClient.init();
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, com.spacemod.client.weather.CloudConfig.SPEC, "spacemod-clouds-client.toml");
+        com.spacemod.client.weather.WeatherClient.init();
+        modEventBus.addListener(com.spacemod.client.weather.WeatherRadarRenderer::registerModels);
+        modEventBus.addListener(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers.class, e ->
+                e.registerBlockEntityRenderer(com.spacemod.content.SpaceBlocks.WEATHER_RADAR_BE.get(), c -> new com.spacemod.client.weather.WeatherRadarRenderer()));
+        com.spacemod.client.space.FrameShiftClient.init();
+        com.spacemod.client.space.VacuumClient.init();
+        com.spacemod.client.globe.GlobeRenderer.init();
+        NeoForge.EVENT_BUS.addListener(com.spacemod.client.globe.GlobeCommand::register);
+        // the local sky (sun, moon, stars, brightness for where you are), sharing the globe's celestial model
+        com.spacemod.client.sky.LocalSkyRenderer.init();
+        NeoForge.EVENT_BUS.addListener(com.spacemod.client.sky.SkyCommand::register);
+        NeoForge.EVENT_BUS.addListener(SpaceModClient::onDebugText);
+        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> {
+            Minimap.onClientTick();
+            com.spacemod.client.map.MapRecorder.onClientTick();
+            com.spacemod.client.corner.CornerTour.onClientTick();
+        });
+    }
+
+    private static Planet currentRoundPlanet(LocalPlayer player) {
+        return Planets.round(player.level().dimension());
+    }
+
+    /** Real lat/long from the server (client coordinates are the player's own flat layout). */
+    private static String latLon(Planet planet, LocalPlayer player) {
+        TruePosition t = TruePosition.fresh();
+        if (t != null) return Planet.formatLatLonDegrees(t.lat(), t.lon()) + " (" + t.face() + ")";
+        return planet.formatLatLon(player.getX(), player.getZ());
+    }
+
+    /** Compass bearing of where the player faces, from true north (null if unknown, e.g. at a pole). */
+    private static String trueHeading(LocalPlayer player) {
+        TruePosition t = TruePosition.fresh();
+        if (t == null || (t.northX() == 0 && t.northZ() == 0)) return null;
+        double yaw = Math.toRadians(player.getYRot());
+        double fx = -Math.sin(yaw), fz = Math.cos(yaw);       // facing, client coordinates
+        double nx = t.northX(), nz = t.northZ();              // true north, client coordinates
+        double ex = -nz, ez = nx;                             // true east: north turned a quarter clockwise
+        double bearing = Math.toDegrees(Math.atan2(fx * ex + fz * ez, fx * nx + fz * nz));
+        bearing = (bearing + 360.0) % 360.0;
+        String[] names = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+        return String.format("%.0f° (%s)", bearing, names[(int) Math.round(bearing / 45.0) % 8]);
+    }
+
+    private static void onDebugText(CustomizeGuiOverlayEvent.DebugText event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || !mc.getDebugOverlay().showDebugScreen()) return;
+        Planet planet = currentRoundPlanet(mc.player);
+        if (planet == null) return;
+        List<String> left = event.getLeft();
+        List<String> moved = new ArrayList<>();
+        int at = -1;
+        for (int i = 0; i < left.size(); i++) {
+            String line = left.get(i);
+            if (line.startsWith("XYZ:") || line.startsWith("Block:") || line.startsWith("Chunk:") || line.startsWith("Facing:")) {
+                if (at < 0) at = i;
+                moved.add(line);
+                left.remove(i--);
+            }
+        }
+        List<String> real = new ArrayList<>();
+        real.add("Planet " + planet.name() + ": " + latLon(planet, mc.player));
+        String heading = trueHeading(mc.player);
+        if (heading != null) real.add("Heading: " + heading + " from true north");
+        if (at < 0) {
+            left.add("");
+            left.addAll(real);
+        } else {
+            left.addAll(at, real);
+        }
+        if (!moved.isEmpty()) {
+            left.add("");
+            left.add("Client view (not real coordinates):");
+            left.addAll(moved);
+        }
+    }
+
+    private static void registerKeys(RegisterKeyMappingsEvent event) {
+        event.register(Minimap.OPEN_MAP);
+        event.register(Minimap.TOGGLE);
+        event.register(Minimap.ZOOM);
+        event.register(Minimap.DEBUG);
+    }
+
+    private static void registerGuiLayers(RegisterGuiLayersEvent event) {
+        event.registerAbove(VanillaGuiLayers.SELECTED_ITEM_NAME, SpaceMod.id("lat_lon"), SpaceModClient::renderCompassReadout);
+        event.registerBelow(VanillaGuiLayers.DEBUG_OVERLAY, SpaceMod.id("minimap"), Minimap::render);
+    }
+
+    private static void renderCompassReadout(GuiGraphics graphics, DeltaTracker deltaTracker) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        if (player == null || mc.options.hideGui || mc.getDebugOverlay().showDebugScreen()) return;
+        if (!player.isHolding(Items.COMPASS)) return;
+        Planet planet = currentRoundPlanet(player);
+        if (planet == null) return;
+
+        String text = latLon(planet, player);
+        int width = mc.font.width(text);
+        int x = (graphics.guiWidth() - width) / 2;
+        int y = graphics.guiHeight() - 72;
+        graphics.drawString(mc.font, text, x, y, 0xFFFFFF, true);
+    }
+}

@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "spacemod:rocket_engine",
+    "spacemod:flight_computer",
+    "spacemod:thruster_base",
+    "spacemod:thruster_top",
+    "spacemod:weather_radar",
+    "spacemod:low_pressurizer",
+    "spacemod:high_pressurizer"
+  ]
+}

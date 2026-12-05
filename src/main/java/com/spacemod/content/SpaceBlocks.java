@@ -1,0 +1,120 @@
+package com.spacemod.content;
+
+import com.spacemod.SpaceMod;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.MapColor;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredItem;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+/** Spacecraft parts. */
+public final class SpaceBlocks {
+    private SpaceBlocks() {}
+
+    public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(SpaceMod.MODID);
+    public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(SpaceMod.MODID);
+    public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, SpaceMod.MODID);
+    public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, SpaceMod.MODID);
+
+    public static final DeferredBlock<RocketEngineBlock> ROCKET_ENGINE = BLOCKS.register("rocket_engine",
+            () -> new RocketEngineBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.0f, 6.0f)
+                    .sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+    public static final DeferredBlock<FlightComputerBlock> FLIGHT_COMPUTER = BLOCKS.register("flight_computer",
+            () -> new FlightComputerBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.0f, 6.0f)
+                    .sound(SoundType.METAL).requiresCorrectToolForDrops().lightLevel(s -> 5)));
+
+    /** Bottom half of the newer thruster (decorative for now). */
+    public static final DeferredBlock<ThrusterBaseBlock> THRUSTER_BASE = BLOCKS.register("thruster_base",
+            () -> new ThrusterBaseBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.0f, 6.0f)
+                    .sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+
+    /** Weather Radar: turned by a Create shaft from below; see WeatherRadarBlock. */
+    public static final DeferredBlock<WeatherRadarBlock> WEATHER_RADAR = BLOCKS.register("weather_radar",
+            () -> new WeatherRadarBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.0f, 6.0f)
+                    .sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+
+    public static final DeferredItem<BlockItem> ROCKET_ENGINE_ITEM = ITEMS.registerSimpleBlockItem(ROCKET_ENGINE);
+    public static final DeferredItem<BlockItem> FLIGHT_COMPUTER_ITEM = ITEMS.registerSimpleBlockItem(FLIGHT_COMPUTER);
+    public static final DeferredItem<BlockItem> THRUSTER_BASE_ITEM = ITEMS.registerSimpleBlockItem(THRUSTER_BASE);
+
+    /** Top of the Thruster: on a Thruster Base it makes an engine (Dec 2); see ThrusterTopBlockEntity. */
+    public static final DeferredBlock<ThrusterTopBlock> THRUSTER_TOP = BLOCKS.register("thruster_top",
+            () -> new ThrusterTopBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.0f, 6.0f)
+                    .sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+    public static final DeferredItem<BlockItem> THRUSTER_TOP_ITEM = ITEMS.registerSimpleBlockItem(THRUSTER_TOP);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ThrusterTopBlockEntity>> THRUSTER_TOP_BE =
+            BLOCK_ENTITIES.register("thruster_top", () -> BlockEntityType.Builder.of(ThrusterTopBlockEntity::new, THRUSTER_TOP.get()).build(null));
+    public static final DeferredItem<BlockItem> WEATHER_RADAR_ITEM = ITEMS.registerSimpleBlockItem(WEATHER_RADAR);
+
+    /** Low and High Pressurizers: turned by a Create shaft from below; see PressurizerBlock. */
+    public static final DeferredBlock<PressurizerBlock> LOW_PRESSURIZER = BLOCKS.register("low_pressurizer",
+            () -> new PressurizerBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.0f, 6.0f)
+                    .sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion(), -1));
+    public static final DeferredBlock<PressurizerBlock> HIGH_PRESSURIZER = BLOCKS.register("high_pressurizer",
+            () -> new PressurizerBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.0f, 6.0f)
+                    .sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion(), 1));
+    public static final DeferredItem<BlockItem> LOW_PRESSURIZER_ITEM = ITEMS.registerSimpleBlockItem(LOW_PRESSURIZER);
+    public static final DeferredItem<BlockItem> HIGH_PRESSURIZER_ITEM = ITEMS.registerSimpleBlockItem(HIGH_PRESSURIZER);
+
+    @SuppressWarnings("DataFlowIssue")
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<RocketEngineBlockEntity>> ROCKET_ENGINE_BE =
+            BLOCK_ENTITIES.register("rocket_engine", () -> BlockEntityType.Builder.of(RocketEngineBlockEntity::new, ROCKET_ENGINE.get()).build(null));
+    @SuppressWarnings("DataFlowIssue")
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FlightComputerBlockEntity>> FLIGHT_COMPUTER_BE =
+            BLOCK_ENTITIES.register("flight_computer", () -> BlockEntityType.Builder.of(FlightComputerBlockEntity::new, FLIGHT_COMPUTER.get()).build(null));
+
+    @SuppressWarnings("DataFlowIssue")
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<WeatherRadarBlockEntity>> WEATHER_RADAR_BE =
+            BLOCK_ENTITIES.register("weather_radar", () -> BlockEntityType.Builder.of(WeatherRadarBlockEntity::new, WEATHER_RADAR.get()).build(null));
+    @SuppressWarnings("DataFlowIssue")
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PressurizerBlockEntity>> PRESSURIZER_BE =
+            BLOCK_ENTITIES.register("pressurizer", () -> BlockEntityType.Builder.of(PressurizerBlockEntity::new, LOW_PRESSURIZER.get(), HIGH_PRESSURIZER.get()).build(null));
+
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB = TABS.register("spacecraft", () -> CreativeModeTab.builder()
+            .title(Component.translatable("itemGroup.spacemod.spacecraft"))
+            .icon(() -> new ItemStack(ROCKET_ENGINE_ITEM.get()))
+            .displayItems((params, out) -> {
+                out.accept(ROCKET_ENGINE_ITEM.get());
+                out.accept(FLIGHT_COMPUTER_ITEM.get());
+                out.accept(THRUSTER_BASE_ITEM.get());
+                out.accept(THRUSTER_TOP_ITEM.get());
+                out.accept(WEATHER_RADAR_ITEM.get());
+                out.accept(LOW_PRESSURIZER_ITEM.get());
+                out.accept(HIGH_PRESSURIZER_ITEM.get());
+            })
+            .build());
+
+    public static void register(IEventBus modBus) {
+        modBus.addListener(net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent.class, e -> e.enqueueWork(() ->
+                com.simibubi.create.api.stress.BlockStressValues.IMPACTS.register(WEATHER_RADAR.get(), () -> {
+                    try { return com.spacemod.weather.WeatherConfig.RADAR_STRESS.get(); }
+                    catch (IllegalStateException notLoaded) { return 4.0; } // e.g. item tooltips before a world is open
+                })));
+        modBus.addListener(net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent.class, e -> e.enqueueWork(() -> {
+            for (var b : java.util.List.of(LOW_PRESSURIZER.get(), HIGH_PRESSURIZER.get()))
+                com.simibubi.create.api.stress.BlockStressValues.IMPACTS.register(b, () -> {
+                    try { return com.spacemod.weather.WeatherConfig.PRESSURIZER_STRESS.get(); }
+                    catch (IllegalStateException notLoaded) { return 8.0; }
+                });
+        }));
+        BLOCKS.register(modBus);
+        ITEMS.register(modBus);
+        BLOCK_ENTITIES.register(modBus);
+        TABS.register(modBus);
+    }
+
+    static Item.Properties itemProps() {
+        return new Item.Properties();
+    }
+}

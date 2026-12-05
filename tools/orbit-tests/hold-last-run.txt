@@ -1,0 +1,5 @@
+ok   turn  10 deg: within 1 deg after 1.2 s, worst afterwards 1.00 deg
+ok   turn  90 deg: within 1 deg after 3.3 s, worst afterwards 0.99 deg
+ok   turn 180 deg: within 1 deg after 5.2 s, worst afterwards 0.98 deg
+ok   tracking prograde on an 85 s orbit: steady lag 2.11 deg
+all passed

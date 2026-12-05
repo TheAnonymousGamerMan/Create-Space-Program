@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "spacemod:block/flight_computer_side",
+    "north": "spacemod:block/flight_computer_front",
+    "south": "spacemod:block/flight_computer_side",
+    "east": "spacemod:block/flight_computer_side",
+    "west": "spacemod:block/flight_computer_side",
+    "up": "spacemod:block/flight_computer_side",
+    "down": "spacemod:block/flight_computer_side"
+  }
+}

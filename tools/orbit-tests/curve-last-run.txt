@@ -1,0 +1,13 @@
+ok   point  16 blocks away,  0 above sea: lands at radius 652.000000 (want 652), arc 16.000000, dropped 0.20 blocks
+ok   point  16 blocks away, 40 above sea: lands at radius 692.000000 (want 692), arc 15.075816, dropped 0.18 blocks
+ok   point 100 blocks away,  0 above sea: lands at radius 652.000000 (want 652), arc 100.000000, dropped 7.65 blocks
+ok   point 100 blocks away, 40 above sea: lands at radius 692.000000 (want 692), arc 97.259615, dropped 7.68 blocks
+ok   point 192 blocks away,  0 above sea: lands at radius 652.000000 (want 652), arc 192.000000, dropped 28.07 blocks
+ok   point 192 blocks away, 40 above sea: lands at radius 692.000000 (want 692), arc 191.309601, dropped 29.58 blocks
+ok   point 400 blocks away,  0 above sea: lands at radius 652.000000 (want 652), arc 400.000000, dropped 118.90 blocks
+ok   point 400 blocks away, 40 above sea: lands at radius 692.000000 (want 692), arc 399.918868, dropped 126.14 blocks
+ok   ship block 3.9 blocks away at camera height: moves 0.008 blocks, horizontal scale 1.0000
+ok   ship block 10.0 blocks away at camera height: moves 0.063 blocks, horizontal scale 1.0000
+ok   ship block 16.1 blocks away at camera height: moves 0.163 blocks, horizontal scale 1.0001
+ok   32-bit float drop at 100 blocks: -144.65369 vs double -144.65369
+all passed

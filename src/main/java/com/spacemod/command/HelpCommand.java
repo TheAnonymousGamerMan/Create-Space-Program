@@ -1,0 +1,145 @@
+package com.spacemod.command;
+
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+
+/**
+ * /spacemod and /spacemod help: every command of the mod, by group. /spacemod test: the tests.
+ * Click a line to put the command in the chat box. (The globe, sky and corner commands are answered
+ * by the client itself; they are listed here too.)
+ */
+public final class HelpCommand {
+    private HelpCommand() {}
+
+    private record Line(String command, String what) {}
+
+    private static final Object[][] GROUPS = {
+            {"Planet", new Line[]{
+                    new Line("/spacemod planet info", "this planet's size and faces"),
+                    new Line("/spacemod planet where", "your latitude and longitude"),
+                    new Line("/spacemod planet tp <latitude> <longitude>", "teleport on this planet"),
+                    new Line("/spacemod pregen start|restart|stop|status", "generate the whole planet ahead of time")}},
+            {"Ships and orbits", new Line[]{
+                    new Line("/spacemod ship list", "every spacecraft and where it is"),
+                    new Line("/spacemod ship locate <id>", "where one spacecraft is"),
+                    new Line("/spacemod ship recover <id>", "bring a lost spacecraft to you"),
+                    new Line("/spacemod ship build", "build a test rocket next to you"),
+                    new Line("/spacemod orbit", "the orbit of the ship you're on"),
+                    new Line("/spacemod orbit circular <altitude> [heading]", "put your ship in a circular orbit"),
+                    new Line("/spacemod orbit cycle <ticks> <count>", "switch rails on and off (debug)")}},
+            {"Space", new Line[]{
+                    new Line("/spacemod space status", "space bubbles and recent events"),
+                    new Line("/spacemod space enter <body> <altitude> [inclination] [phase]", "put your ship in orbit in space"),
+                    new Line("/spacemod warp <rate> | stop | status | to node|soi|periapsis|<minutes>", "time warp your ship's own clock (in space; keys [ ] \\ )"),
+                    new Line("/spacemod plan <body> [periapsis]", "plan a transfer (Mars, Moon, Overworld): sets a maneuver node; also the map's Plan buttons"),
+                    new Line("/spacemod space near <bubble> <dx> <dy> <dz> <dvx> <dvy> <dvz>", "put your ship next to a bubble"),
+                    new Line("/spacemod space approach <bubble> <distance> <speed> [direction]", "put your ship on an approach"),
+                    new Line("/spacemod space exit [x y z]", "bring your ship back to the Overworld")}},
+            {"Weather", new Line[]{
+                    new Line("/spacemod weather", "the weather where you are, and the simulation's state"),
+                    new Line("/spacemod weather map", "the planet's weather map (your game)"),
+                    new Line("/spacemod weather here <rain|storm|snow|clear|fog_radiation|fog_advection|fog_frontal> [radius] [minutes]", "force weather or fog around you (it drifts with the wind)"),
+                    new Line("/spacemod weather unforce", "end all forced weather"),
+                    new Line("/spacemod weather front <cold|warm|stationary> [contrast] [hours]", "a front through you (hours: weather hours, 50 s each)"),
+                    new Line("/spacemod weather front occluded [contrast]", "a mature occluded low whose occluded front runs past you"),
+                    new Line("/spacemod weather low|high [hPa]", "a low or high centred on you"),
+                    new Line("/spacemod weather squall", "a squall line through you"),
+                    new Line("/spacemod weather fronts [clear]", "list the systems, fronts and squall lines nearest first, or remove every front"),
+                    new Line("/spacemod weather freeze|resume|step [n]", "stop, restart or step the simulation"),
+                    new Line("/spacemod weather reset", "start the weather afresh")}},
+            {"View (your game only)", new Line[]{
+                    new Line("/spacemod globe", "the distant planet's textures and draw time"),
+                    new Line("/spacemod globe mark", "tint land you haven't seen yet"),
+                    new Line("/spacemod globe reload", "repaint the distant planet"),
+                    new Line("/spacemod globe curve", "switch the planet curve on the real world off/on"),
+                    new Line("/spacemod globe corners", "switch the seamless cube corners off/on"),
+                    new Line("/spacemod sky", "the Sun and Moon where you stand"),
+                    new Line("/spacemod sky offset <hours>", "shift the sky's clock (visual only)")}},
+    };
+
+    private static final Line[] TESTS = {
+            new Line("/spacemod test handoff [bots] [speed] [silent]", "planet to space and back, seated, with simulated players"),
+            new Line("/spacemod test handoff all [bots] [speed]", "the same with every real player here"),
+            new Line("/spacemod test docking [distance] [speed] [direction] [moved]", "a rocket approaches your ship in orbit"),
+            new Line("/spacemod test transfer <dimension> [holdTicks]", "your ship to another dimension and back"),
+            new Line("/spacemod test life [seconds]", "crops and mob spawns, also across a cube edge"),
+            new Line("/spacemod test sun", "undead burn under the local Sun"),
+            new Line("/spacemod test clock", "light, beds, phantoms and villagers on the local clock"),
+            new Line("/spacemod test bed", "sleeping, with and without a monster near"),
+            new Line("/spacemod test phantom [tries]", "phantoms only under the local night"),
+            new Line("/spacemod test globe", "the distant planet at full sharpness (your game)"),
+            new Line("/spacemod test corners [corner]", "a screenshot tour of the cube corners (your game)"),
+            new Line("/spacemod test weather", "weather grid, transport, saving, and two places at once"),
+            new Line("/spacemod test weather multiplayer [teleport]", "you and another real player: what each game actually shows"),
+            new Line("/spacemod test weather fronts", "each front kind forced, 5 free days on a copy, squall rules, circulation, cube edges, and a live front"),
+            new Line("/spacemod test metar", "METAR lines written and read back, and the observation where you stand (your game)"),
+            new Line("/spacemod test weather thunderstorms", "storms need lift, an unstable column and moisture: each missing one stops them; a day on a copy"),
+            new Line("/spacemod test warp", "ship clocks: your ship (in space) warped at 100x for 5 s, its clock, orbit and anchor checked; the stop and rejoin rules"),
+            new Line("/spacemod test transfer", "the automatic planner: parking orbit -> Mars and Moon, each plan checked by a separate coast; and from your ship"),
+            new Line("/spacemod test mars", "Mars: size, gravity, orbit, day, next transfer window, air, no water weather, terrain; the ground where you stand"),
+            new Line("/spacemod test sunsurface", "the Sun's surface: size, real vs capped gravity, hand-off speed scaling, noon everywhere, nether rules, terrain; the ground where you stand"),
+            new Line("/spacemod test weather pressurizers", "Low and High Pressurizers: strength by speed, adding up and cancelling, in the simulation, and live on creative motors"),
+            new Line("/spacemod test weather warnings", "radar redstone warnings: hazards, radius, forecast strengths, no flicker, and a live radar with a lamp"),
+            new Line("/spacemod test weather forecast", "forecasts leave the live weather alone, their labels and skill, your game's copy, and a live forecast checked when it comes due"),
+            new Line("/spacemod test weather chart", "storm tracking, the chart against the weather, live storms up- and downwind, and your game's chart"),
+            new Line("/spacemod test weather troughs", "pressure troughs (yellow dashes on the chart): made-up lows with and without a trough, a front cutting one, and the live weather"),
+            new Line("/spacemod test weather fog", "each fog rule through controlled nights and days, and forced fog where you stand"),
+            new Line("/spacemod test radar", "a Weather Radar on a creative motor: turning, stress and its comparator signal (with or without rotation)"),
+            new Line("/spacemod test drag", "air drag on a spacecraft against the model, at several heights"),
+            new Line("/spacemod test thruster", "the Thruster (Thruster Top on a Thruster Base): one engine pushing up with twice a Rocket Engine's thrust; a lone top does nothing"),
+            new Line("/spacemod test autoburn", "the auto burn (B, or the map's Auto burn button) flies a node: starts half the burn early, ends within 0.02 m/s"),
+            new Line("/spacemod test sunview", "the Sun from space: true size in the sky, glowing globe on the map; the map follows your SOI body (the Sun between planets) and glides its zoom"),
+            new Line("/spacemod test nodelock", "a maneuver node hours ahead stays at its planned place on the orbit while the orbit is re-measured (no sliding round)"),
+            new Line("/spacemod test chunks [speed] [altitude]", "chunks ready under a craft at orbital speed"),
+            new Line("/spacemod test tickets", "chunks loaded per dimension, leftover players"),
+            new Line("/spacemod test bots add [n] [silent] | remove", "simulated players next to you"),
+            new Line("/spacemod test stop", "stop the running test, remove bots"),
+    };
+
+    @SubscribeEvent
+    public static void onRegisterCommands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("spacemod")
+                .executes(c -> help(c.getSource()))
+                .then(Commands.literal("help").executes(c -> help(c.getSource())))
+                .then(Commands.literal("test").requires(s -> s.hasPermission(2)).executes(c -> tests(c.getSource()))));
+    }
+
+    private static int help(CommandSourceStack src) {
+        src.sendSystemMessage(Component.literal("Space mod commands (click one to use it):").withStyle(ChatFormatting.GOLD));
+        for (Object[] g : GROUPS) {
+            src.sendSystemMessage(Component.literal((String) g[0]).withStyle(ChatFormatting.YELLOW));
+            for (Line l : (Line[]) g[1]) src.sendSystemMessage(line(l));
+        }
+        src.sendSystemMessage(Component.literal("Tests: /spacemod test").withStyle(ChatFormatting.YELLOW)
+                .withStyle(s -> s.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/spacemod test"))));
+        return 1;
+    }
+
+    private static int tests(CommandSourceStack src) {
+        src.sendSystemMessage(Component.literal("Tests (each sets itself up and reports PASSED or the problems; click one to use it):").withStyle(ChatFormatting.GOLD));
+        for (Line l : TESTS) src.sendSystemMessage(line(l));
+        return 1;
+    }
+
+    private static MutableComponent line(Line l) {
+        // up to the first argument or choice, so a click leaves those to type
+        StringBuilder fill = new StringBuilder();
+        for (String w : l.command().split(" ")) {
+            if (w.startsWith("<") || w.startsWith("[") || w.contains("|") || w.equals("...")) break;
+            fill.append(w).append(' ');
+        }
+        String cmd = l.command();
+        String suggest = fill.toString();
+        return Component.literal("  " + cmd).withStyle(ChatFormatting.AQUA)
+                .append(Component.literal("  " + l.what()).withStyle(ChatFormatting.GRAY))
+                .withStyle(s -> s.withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, suggest))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Click to put " + suggest.trim() + " in the chat box"))));
+    }
+}

@@ -1,0 +1,289 @@
+    // ------------------------------------------------------------------ solar system (KSP-style focus)
+
+    /**
+     * The body the view is centred on. The planet you are on (home) is drawn from the full map
+     * (the raster above); any other focus is drawn as lit spheres coloured from the sky textures
+     * (SkyTextures), in a view fixed in space (sysLat / sysLon: the viewing direction in the
+     * solar system's canonical frame). Tab cycles the focus, a click on a body focuses it.
+     */
+    private com.spacemod.orbit.SolarSystem.Body focus;
+    private double sysLat = 60, sysLon = 0;
+    private final java.util.List<Object[]> bodyTargets = new java.util.ArrayList<>(); // {Body, x, y, r}
+
+    private com.spacemod.orbit.SolarSystem.Body homeBody() {
+        return com.spacemod.orbit.Celestial.bodyOf(planet.dimension());
+    }
+
+    private boolean home() {
+        return focus == null || focus.name.equals(homeBody().name);
+    }
+
+    /** The current system's body of that name (the system can be replaced when sizes arrive). */
+    private com.spacemod.orbit.SolarSystem.Body focusBody() {
+        if (focus == null) return homeBody();
+        com.spacemod.orbit.SolarSystem.Body b = com.spacemod.orbit.Celestial.system().byName(focus.name);
+        return b != null ? b : homeBody();
+    }
+
+    @javax.annotation.Nullable
+    private static net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimOf(com.spacemod.orbit.SolarSystem.Body b) {
+        if (b.name.equals("Overworld")) return net.minecraft.world.level.Level.OVERWORLD;
+        if (b.name.equals("Moon")) return Planets.MOON.dimension();
+        return null;
+    }
+
+    private double systemTime(float partialTick) {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.level == null ? 0 : com.spacemod.orbit.Celestial.time(mc.level.getGameTime(), partialTick);
+    }
+
+    /** Zoomed out past the globe: the view turns with space, not with the planet. */
+    private boolean zoomedOut() {
+        return scale > radius / (Math.min(width, height) * 0.42) * 1.2;
+    }
+
+    private double minScale() {
+        if (home()) return 0.25;
+        return focusBody().radius / (Math.min(width, height) * 0.42);
+    }
+
+    private double systemExtent() {
+        com.spacemod.orbit.SolarSystem sys = com.spacemod.orbit.Celestial.system();
+        return sys.overworld.orbit.a() * 1.15;
+    }
+
+    private static double[][] frameAt(double latDeg, double lonDeg) {
+        double la = Math.toRadians(latDeg), lo = Math.toRadians(lonDeg);
+        double[] up = {Math.cos(la) * Math.cos(lo), Math.sin(la), Math.cos(la) * Math.sin(lo)};
+        double[] north = {-Math.sin(la) * Math.cos(lo), Math.cos(la), -Math.sin(la) * Math.sin(lo)};
+        double[] east = {-Math.sin(lo), 0, Math.cos(lo)};
+        return new double[][]{up, east, north};
+    }
+
+    /** A canonical vector (blocks) as {right, up, toward the viewer} in the current view. */
+    private double[] view(com.spacemod.orbit.D3 v, double t) {
+        double[][] f;
+        if (home()) {
+            v = com.spacemod.orbit.Celestial.canonicalToBody(planet.dimension(), v, t);
+            f = frameShown();
+        } else {
+            f = frameAt(sysLat, sysLon);
+        }
+        return new double[]{v.x() * f[1][0] + v.y() * f[1][1] + v.z() * f[1][2],
+                v.x() * f[2][0] + v.y() * f[2][1] + v.z() * f[2][2],
+                v.x() * f[0][0] + v.y() * f[0][1] + v.z() * f[0][2]};
+    }
+
+    /** Inverse of {@link #view}. */
+    private com.spacemod.orbit.D3 unview(double x, double y, double z, double t) {
+        double[][] f = home() ? frameShown() : frameAt(sysLat, sysLon);
+        com.spacemod.orbit.D3 v = new com.spacemod.orbit.D3(f[1][0] * x + f[2][0] * y + f[0][0] * z,
+                f[1][1] * x + f[2][1] * y + f[0][1] * z, f[1][2] * x + f[2][2] * y + f[0][2] * z);
+        return home() ? com.spacemod.orbit.Celestial.bodyToCanonical(planet.dimension(), v, t) : v;
+    }
+
+    private void setFocus(com.spacemod.orbit.SolarSystem.Body b) {
+        if (b == null || (focus != null && b.name.equals(focusBody().name)) || (focus == null && b.name.equals(homeBody().name))) return;
+        double t = systemTime(0);
+        com.spacemod.orbit.D3 dir = unview(0, 0, 1, t); // the current viewing direction, canonical
+        focus = b;
+        if (home()) {
+            com.spacemod.orbit.D3 body = com.spacemod.orbit.Celestial.canonicalToBody(planet.dimension(), dir, t);
+            lat0 = clampLat(Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, body.y())))));
+            lon0 = Math.toDegrees(Math.atan2(body.z(), body.x()));
+            inertialLon = Double.NaN;
+        } else {
+            sysLat = Math.max(-89.9, Math.min(89.9, Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, dir.y()))))));
+            sysLon = Math.toDegrees(Math.atan2(dir.z(), dir.x()));
+        }
+        scale = Math.max(minScale(), Math.min(maxScale(), b.radius / (Math.min(width, height) * 0.22)));
+        version++;
+        userVersion++;
+    }
+
+    private void cycleFocus() {
+        java.util.List<com.spacemod.orbit.SolarSystem.Body> all = com.spacemod.orbit.Celestial.system().bodies();
+        String now = focusBody().name;
+        int i = 0;
+        for (int k = 0; k < all.size(); k++) if (all.get(k).name.equals(now)) i = k;
+        setFocus(all.get((i + 1) % all.size()));
+    }
+
+    /** Focus is another body: space, stars, orbits and the bodies, no map raster. */
+    private void renderSystem(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        g.fill(0, 0, width, height, 0xFF06080B);
+        double t = systemTime(partialTick);
+        double cx = width / 2.0, cy = height / 2.0, focal = Math.min(width, height) * 0.9;
+        for (double[] st : STARS) {
+            double[] q = view(new com.spacemod.orbit.D3(st[0], st[1], st[2]), t);
+            if (q[2] > -0.05) continue;
+            double sx = cx + q[0] / -q[2] * focal, sy = cy - q[1] / -q[2] * focal;
+            if (sx < 0 || sy < 0 || sx >= width || sy >= height) continue;
+            int c = (int) (st[3] * 230);
+            g.fill((int) sx, (int) sy, (int) sx + 1, (int) sy + 1, 0xFF000000 | c << 16 | c << 8 | Math.min(255, c + 25));
+        }
+        drawSystem(g, partialTick, false);
+        g.drawString(font, "Map: " + focusBody().name, 6, 6, 0xFFFFFF, true);
+        String zoom = scale >= 1000 ? String.format("%.1fk blocks/px", scale / 1000) : (int) Math.round(scale) + " blocks/px";
+        g.drawString(font, zoom + "   drag: turn   scroll: zoom   Tab / click: focus body   C: back to you   "
+                + Minimap.OPEN_MAP.getTranslatedKeyMessage().getString() + ": close", 6, height - 12, 0xA0A0A0, true);
+        super.render(g, mouseX, mouseY, partialTick);
+    }
+
+    /**
+     * Orbits (the Moon round the Overworld, the Overworld round the Sun) and the bodies, centred on
+     * the focus. With the home planet in focus its globe is the map raster, so it is not drawn
+     * again, and what lies behind it is hidden.
+     */
+    private void drawSystem(GuiGraphics g, float partialTick, boolean homeMode) {
+        bodyTargets.clear();
+        com.spacemod.orbit.SolarSystem sys = com.spacemod.orbit.Celestial.system();
+        double t = systemTime(partialTick);
+        com.spacemod.orbit.SolarSystem.Body fb = focusBody();
+        com.spacemod.orbit.D3 c = fb.position(t);
+        double cx = width / 2.0, cy = height / 2.0;
+        double homeR = homeMode ? radius / scale : 0;
+        for (com.spacemod.orbit.SolarSystem.Body b : sys.bodies()) {
+            if (b.parent == null || b.orbit == null) continue;
+            if (b.orbit.a() / scale < 6) continue; // too small to see
+            double period = b.orbit.period();
+            com.spacemod.orbit.D3 base = b.parent.position(t).sub(c);
+            int n = 360, colour = b.name.equals("Moon") ? 0x90B8B8B8 : 0x9066CCFF;
+            double[] prev = null;
+            for (int k = 0; k <= n; k++) {
+                com.spacemod.orbit.D3 p = base.add(b.orbit.position(t + period * k / n));
+                double[] q = view(p, t);
+                double sx = cx + q[0] / scale, sy = cy - q[1] / scale;
+                boolean hidden = homeMode && q[2] < 0 && Math.hypot(sx - cx, sy - cy) < homeR;
+                double[] cur = hidden ? null : new double[]{sx, sy};
+                if (prev != null && cur != null && Math.abs(cur[0]) < 1e5 && Math.abs(cur[1]) < 1e5) line(g, prev[0], prev[1], cur[0], cur[1], 1.2F, colour);
+                prev = cur;
+            }
+        }
+        // bodies, far ones first
+        java.util.List<com.spacemod.orbit.SolarSystem.Body> order = new java.util.ArrayList<>(sys.bodies());
+        java.util.Map<String, double[]> at = new java.util.HashMap<>();
+        for (com.spacemod.orbit.SolarSystem.Body b : order) at.put(b.name, view(b.position(t).sub(c), t));
+        order.sort(java.util.Comparator.comparingDouble(b -> at.get(b.name)[2]));
+        com.spacemod.orbit.D3 sunPos = sys.sun.position(t);
+        for (com.spacemod.orbit.SolarSystem.Body b : order) {
+            double[] q = at.get(b.name);
+            double sx = cx + q[0] / scale, sy = cy - q[1] / scale, r = b.radius / scale;
+            boolean isHome = homeMode && b.name.equals(homeBody().name);
+            if (sx + r < -50 || sy + r < -50 || sx - r > width + 50 || sy - r > height + 50) continue;
+            bodyTargets.add(new Object[]{b, sx, sy, Math.max(r, 7)});
+            if (isHome) continue;
+            boolean behindHome = homeMode && q[2] < 0 && Math.hypot(sx - cx, sy - cy) < homeR + r;
+            if (behindHome && Math.hypot(sx - cx, sy - cy) + r < homeR) continue; // fully hidden
+            if (r < 2.5) {
+                int col = b.parent == null ? 0xFFFFF2C0 : b.name.equals("Moon") ? 0xFFB8B8B8 : 0xFF5C8CFF;
+                int d = b.parent == null ? 3 : 2;
+                g.fill((int) sx - d, (int) sy - d, (int) sx + d + 1, (int) sy + d + 1, col);
+            } else {
+                double[] sun = b.parent == null ? null : view(sunPos.sub(b.position(t)).normalize(), t);
+                drawSphere(g, b, sx, sy, r, sun, t, behindHome ? homeR : 0);
+            }
+            if (r < Math.min(width, height) * 0.3) {
+                int lc = b.name.equals(fb.name) ? 0xFFFFE080 : 0xFFD0D0D0;
+                g.drawCenteredString(font, b.name, (int) sx, (int) (sy + Math.max(r, 3) + 3), lc);
+            }
+        }
+    }
+
+    private static final int SPH_RINGS = 32, SPH_SECTORS = 64;
+
+    /**
+     * A body as a sphere on the screen: each vertex a point of its visible half, coloured from its
+     * sky texture where that point is on the body, and lit by the Sun (the Sun itself glows).
+     * Triangles inside the home globe's disc are left out when the body is behind it.
+     */
+    private void drawSphere(GuiGraphics g, com.spacemod.orbit.SolarSystem.Body b, double sx, double sy, double r,
+                            @javax.annotation.Nullable double[] sun, double t, double occluder) {
+        var dim = dimOf(b);
+        com.spacemod.client.sky.SkyTextures.Tex tex = dim == null ? null : com.spacemod.client.sky.SkyTextures.get(dim);
+        boolean overworld = b.name.equals("Overworld");
+        int fallback = overworld ? 0x3C64B4 : 0x9C9B97;
+        int n = (SPH_RINGS + 1) * SPH_SECTORS;
+        float[] px = new float[n * 2], col = new float[n * 3];
+        for (int i = 0; i <= SPH_RINGS; i++) {
+            double rho = Math.sin(i / (double) SPH_RINGS * Math.PI / 2), nz = Math.sqrt(Math.max(0, 1 - rho * rho));
+            for (int j = 0; j < SPH_SECTORS; j++) {
+                double phi = 2 * Math.PI * j / SPH_SECTORS, u = rho * Math.cos(phi), v = rho * Math.sin(phi);
+                int k = i * SPH_SECTORS + j;
+                px[k * 2] = (float) (sx + u * r);
+                px[k * 2 + 1] = (float) (sy - v * r);
+                double rr, gg, bb;
+                if (sun == null) { // the Sun
+                    double limb = 0.75 + 0.25 * nz;
+                    rr = 1.0 * limb;
+                    gg = 0.93 * limb;
+                    bb = 0.72 * limb;
+                } else {
+                    com.spacemod.orbit.D3 can = unview(u, v, nz, t);
+                    com.spacemod.orbit.D3 surf = com.spacemod.orbit.Celestial.canonicalToBody(dim, can, t);
+                    int cc = com.spacemod.client.sky.SkyTextures.sample(tex, surf, fallback);
+                    rr = (cc >> 16 & 0xFF) / 255.0;
+                    gg = (cc >> 8 & 0xFF) / 255.0;
+                    bb = (cc & 0xFF) / 255.0;
+                    if (overworld) {
+                        double h = 0.15 + 0.45 * (1 - nz);
+                        rr += (0.55 - rr) * h;
+                        gg += (0.72 - gg) * h;
+                        bb += (1.00 - bb) * h;
+                    }
+                    double lit = u * sun[0] + v * sun[1] + nz * sun[2];
+                    double light = Math.max(0.0, Math.min(1.0, lit * 1.2 + 0.05)) + 0.07;
+                    rr *= light;
+                    gg *= light;
+                    bb *= light;
+                }
+                col[k * 3] = (float) Math.min(1, rr);
+                col[k * 3 + 1] = (float) Math.min(1, gg);
+                col[k * 3 + 2] = (float) Math.min(1, bb);
+            }
+        }
+        g.flush();
+        com.mojang.blaze3d.systems.RenderSystem.disableCull();
+        com.mojang.blaze3d.systems.RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getPositionColorShader);
+        org.joml.Matrix4f m = g.pose().last().pose();
+        com.mojang.blaze3d.vertex.BufferBuilder buf = com.mojang.blaze3d.vertex.Tesselator.getInstance().begin(
+                com.mojang.blaze3d.vertex.VertexFormat.Mode.TRIANGLES, com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_COLOR);
+        double cx = width / 2.0, cy = height / 2.0;
+        int drawn = 0;
+        for (int i = 0; i < SPH_RINGS; i++) {
+            for (int j = 0; j < SPH_SECTORS; j++) {
+                int j1 = (j + 1) % SPH_SECTORS;
+                int a = i * SPH_SECTORS + j, b1 = i * SPH_SECTORS + j1, c2 = (i + 1) * SPH_SECTORS + j1, d = (i + 1) * SPH_SECTORS + j;
+                if (occluder > 0) {
+                    double mx = (px[a * 2] + px[c2 * 2]) / 2, my = (px[a * 2 + 1] + px[c2 * 2 + 1]) / 2;
+                    if (Math.hypot(mx - cx, my - cy) < occluder) continue;
+                }
+                for (int v : new int[]{a, b1, c2, a, c2, d}) {
+                    buf.addVertex(m, px[v * 2], px[v * 2 + 1], 0).setColor(col[v * 3], col[v * 3 + 1], col[v * 3 + 2], 1.0F);
+                }
+                drawn++;
+            }
+        }
+        if (drawn > 0) com.mojang.blaze3d.vertex.BufferUploader.drawWithShader(buf.buildOrThrow());
+        else buf.build();
+        com.mojang.blaze3d.systems.RenderSystem.enableCull();
+    }
+
+    /** A click on a body (other than in the flight editor): focus it. */
+    private boolean clickBody(double mouseX, double mouseY) {
+        com.spacemod.orbit.SolarSystem.Body best = null;
+        double bestD = Double.MAX_VALUE;
+        String current = focusBody().name;
+        for (Object[] o : bodyTargets) {
+            if (((com.spacemod.orbit.SolarSystem.Body) o[0]).name.equals(current)) continue;
+            double d = Math.hypot(mouseX - (double) o[1], mouseY - (double) o[2]);
+            if (d <= (double) o[3] + 4 && d < bestD) {
+                bestD = d;
+                best = (com.spacemod.orbit.SolarSystem.Body) o[0];
+            }
+        }
+        if (best == null) return false;
+        setFocus(best);
+        return true;
+    }
+

@@ -1,0 +1,27 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "spacemod:block/rocket_engine"
+    },
+    "facing=south": {
+      "model": "spacemod:block/rocket_engine",
+      "y": 180
+    },
+    "facing=east": {
+      "model": "spacemod:block/rocket_engine",
+      "y": 90
+    },
+    "facing=west": {
+      "model": "spacemod:block/rocket_engine",
+      "y": 270
+    },
+    "facing=up": {
+      "model": "spacemod:block/rocket_engine",
+      "x": 270
+    },
+    "facing=down": {
+      "model": "spacemod:block/rocket_engine",
+      "x": 90
+    }
+  }
+}

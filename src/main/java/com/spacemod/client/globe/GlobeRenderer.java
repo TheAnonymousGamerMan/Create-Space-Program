@@ -192,11 +192,13 @@ public final class GlobeRenderer {
         if (under > 0) drawUnderlay(mc, modelView, e.getProjectionMatrix(), axes, sun, radius, cam, under);
         // the distant cloud layer, on the globe (its depth hides the far side)
         com.spacemod.client.weather.CloudShell.draw(modelView, e.getProjectionMatrix(), planet, sun, axes.toPlanet(down[0], down[1], down[2]), toCentre, alpha, true);
-        // the air round the planet: a sunlit rim (worlds with air only)
-        if (waterWorld && GlobeConfig.ATMOSPHERE.get()) {
+        // the air round the planet: a sunlit rim (worlds with air only: Dec 5 the Nether and Mars
+        // too, which have air but no water; each its own colour)
+        float[] air = airColour(planet.dimension());
+        if (air != null && GlobeConfig.ATMOSPHERE.get()) {
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             double[] sc = axes.toClient(sun.normalize());
-            drawAtmosphere(e.getModelViewMatrix(), e.getProjectionMatrix(), down, toCentre * scale, radius * scale, sc, alpha);
+            drawAtmosphere(e.getModelViewMatrix(), e.getProjectionMatrix(), down, toCentre * scale, radius * scale, sc, alpha, air);
         }
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         RenderSystem.disableBlend();
@@ -227,6 +229,19 @@ public final class GlobeRenderer {
     private static final double AIR = 0.07;
 
     /**
+     * The sunlit air's colour seen from space {r, g, b, strength}, or null for an airless world: the
+     * Overworld blue; the Nether (Dec 5) a hazy smoky red, like its fog; Mars a faint dusty tan (its
+     * air is a fifth as dense).
+     */
+    @javax.annotation.Nullable
+    static float[] airColour(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dim) {
+        if (!com.spacemod.planet.Planets.hasAir(dim)) return null;
+        if (com.spacemod.planet.Planets.isNether(dim)) return new float[]{1.00F, 0.38F, 0.22F, 1.0F};
+        if (dim.equals(com.spacemod.planet.Planets.MARS.dimension())) return new float[]{0.85F, 0.62F, 0.45F, 0.45F};
+        return new float[]{0.30F, 0.55F, 1.00F, 1.0F};
+    }
+
+    /**
      * The atmosphere seen from above: a glow ring hugging the planet's limb, drawn facing the
      * camera. It fades from the limb out to AIR radii above it (outer band) and a little way in over
      * the disc (inner haze, the blue rim on the planet's edge). Each point round the ring takes its
@@ -237,7 +252,7 @@ public final class GlobeRenderer {
      * c = camera -> planet centre (scaled units), rs = scaled radius, sun = unit Sun direction in
      * client axes.
      */
-    private static void drawAtmosphere(Matrix4f view, Matrix4f projection, double[] down, double dist, double rs, double[] sun, float alpha) {
+    private static void drawAtmosphere(Matrix4f view, Matrix4f projection, double[] down, double dist, double rs, double[] sun, float alpha, float[] air) {
         double[] ch = {-down[0], -down[1], -down[2]}; // unit, camera -> centre
         double cl = Math.sqrt(ch[0] * ch[0] + ch[1] * ch[1] + ch[2] * ch[2]);
         if (cl < 1e-9 || dist <= rs * 1.0005) return;
@@ -267,8 +282,8 @@ public final class GlobeRenderer {
             double lit = nrm[0] * sun[0] + nrm[1] * sun[1] + nrm[2] * sun[2];
             double day = smooth(-0.15, 0.35, lit);
             double dusk = Math.max(0.0, 1.0 - Math.abs(lit - 0.02) / 0.22) * 0.9;
-            float r = (float) (0.30 * day + 1.00 * dusk), g = (float) (0.55 * day + 0.45 * dusk), b = (float) (1.00 * day + 0.20 * dusk);
-            float a = (float) Math.min(1.0, day * 0.85 + dusk * 0.8) * alpha;
+            float r = (float) (air[0] * day + 1.00 * dusk), g = (float) (air[1] * day + 0.45 * dusk), b = (float) (air[2] * day + 0.20 * dusk);
+            float a = (float) Math.min(1.0, day * 0.85 + dusk * 0.8) * alpha * air[3];
             ring[k] = new float[]{r, g, b, a, (float) d[0], (float) d[1], (float) d[2]};
         }
         // inner haze: inner -> limb

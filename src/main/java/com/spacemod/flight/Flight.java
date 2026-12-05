@@ -455,7 +455,7 @@ public final class Flight {
                 trace(system, ship, c, home, now);
             }
 
-            keepNodeInPlace(pf.mu, c);
+            keepNodeInPlace(pf.mu, com.spacemod.orbit.Celestial.bodyOf(level.dimension()).name, c);
             guidance(pf.mu, FlightStep.frameBasisAt(pf, home, pos.x(), pos.z(), t), ship, c, t, thrusted);
             autoBurn(ship, c, t);
 
@@ -713,6 +713,7 @@ public final class Flight {
         c.nodeDv = com.spacemod.orbit.Maneuver.dvInertial(at, c.nodePro, c.nodeNrm, c.nodeRad);
         c.nodeDir = at.r().length() > 0 ? at.r().normalize() : null;
         c.nodeMu = mu;
+        c.nodeRef = null;
         c.nodeApplied = D3.ZERO;
         c.autoBurning = false; // a new or changed node: the auto burn (if on) waits for it again
     }
@@ -723,9 +724,10 @@ public final class Flight {
      * again there from the same prograde / normal / radial numbers. Not during a burn, not near the
      * node, not after the craft has changed body (another GM).
      */
-    static void keepNodeInPlace(double mu, Craft c) {
+    static void keepNodeInPlace(double mu, String ref, Craft c) {
         if (!c.nodeActive || c.nodeDir == null || c.latest == null || c.autoBurning || c.nodeApplied.length() > 0.05) return;
-        if (!(Math.abs(mu - c.nodeMu) <= 1e-6 * Math.abs(c.nodeMu))) return;
+        if (c.nodeRef == null) c.nodeRef = ref;
+        if (!ref.equals(c.nodeRef) || !(Math.abs(mu - c.nodeMu) <= 1e-6 * Math.abs(c.nodeMu))) return;
         double nt = com.spacemod.orbit.NodeLock.relock(mu, c.latest, c.latestTime, c.nodeTime, c.nodeDir);
         if (!(Math.abs(nt - c.nodeTime) > 1e-3)) return;
         c.nodeTime = nt;
@@ -1006,6 +1008,7 @@ public final class Flight {
             c.nodeDv = old.nodeDv;       // inertial: the same body's frame on both sides
             c.nodeDir = old.nodeDir;
             c.nodeMu = old.nodeMu;
+            c.nodeRef = old.nodeRef;
             c.nodeApplied = old.nodeApplied;
             SpaceMod.LOGGER.info("[flight] ship {}: controls carried over (hold {}, throttle {}, node {})", shortId(ship),
                     c.hold, String.format("%.2f", c.throttle), c.nodeActive ? "on" : "off");
@@ -1226,7 +1229,7 @@ public final class Flight {
             PilotTickets.update(level, c, pos, now, seated);
             boolean thrusted = c.thrustThisTick;
             D3[] m = {ref.toLocal(new D3(1, 0, 0)), ref.toLocal(new D3(0, 1, 0)), ref.toLocal(new D3(0, 0, 1))};
-            keepNodeInPlace(ref.mu, c);
+            keepNodeInPlace(ref.mu, ref.name, c);
             guidance(ref.mu, m, ship, c, t, thrusted);
             autoBurn(ship, c, t);
             if (thrusted) c.quietTicks = 0; else c.quietTicks++;

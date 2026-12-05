@@ -83,6 +83,8 @@ public final class Craft {
      */
     public D3 nodeDir;
     public double nodeMu;
+    /** The body the node was set round (taken on the first tick after it is set): the Nether and the Overworld share a GM. */
+    public String nodeRef;
     /** Delta-v the engines have applied since then (velocity change beyond a free coast, thrusting ticks only). */
     public D3 nodeApplied = D3.ZERO;
     /** The previous tick's state, for measuring the applied delta-v. */

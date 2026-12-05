@@ -163,6 +163,17 @@ public final class NodePlanner {
     /** The body the flight telemetry is about (round the Sun between planets, Nov 30). */
     public com.spacemod.orbit.SolarSystem.Body homeBody() {
         if (t != null) {
+            // first the body you are at: on a planet its own, in space your bubble's reference body.
+            // Dec 5: the Nether has the Overworld's GM, so the GM alone took the Nether for the
+            // Overworld (no ground track, the orbit drawn round the wrong planet)
+            com.spacemod.orbit.SolarSystem.Body here = null;
+            var cd = com.spacemod.client.ClientDim.get();
+            if (cd != null && com.spacemod.planet.Planets.round(cd) != null) here = com.spacemod.orbit.Celestial.bodyOf(cd);
+            else {
+                com.spacemod.planet.Planet sp = com.spacemod.client.space.OrbitView.soiPlanet();
+                if (sp != null) here = com.spacemod.orbit.Celestial.bodyOf(sp.dimension());
+            }
+            if (here != null && Math.abs(here.mu - t.mu()) <= 1e-6 * here.mu) return here;
             for (com.spacemod.orbit.SolarSystem.Body b : com.spacemod.orbit.Celestial.system().bodies())
                 if (Math.abs(b.mu - t.mu()) <= 1e-6 * b.mu) return b;
         }

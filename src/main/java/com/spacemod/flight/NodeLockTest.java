@@ -23,7 +23,8 @@ import java.util.Random;
  * the orbit is worked out again from the craft's real motion every tick). Without the lock the node
  * slides round the orbit; with it (NodeLock, used by Flight every tick) it must stay within a
  * degree of the planned place and never jump more than half an orbit in one step (its time follows the
- * orbit's drift). Also: a node close ahead, and one on an escape path, are left alone. PASSED or the problems.
+ * orbit's drift). Also: a node close ahead, and one on an escape path, are left alone, and a node
+ * isn't moved round another body with the same GM (the Nether and the Overworld). PASSED or the problems.
  */
 public final class NodeLockTest {
     private NodeLockTest() {}
@@ -89,6 +90,21 @@ public final class NodeLockTest {
         if (worstLocked > 1.0) problems.add(String.format("the locked node strayed %.2f° from its place", worstLocked));
         if (worstJump > 0.5 * P) problems.add(String.format("the locked node jumped %.1f s in one step", worstJump));
         if (worstFree < 2 * worstLocked) lines.add("  (the noise was too small to show the slide; the lock still held)");
+
+        // another body with the same GM (Dec 5: the Nether and the Overworld): a node set round one is
+        // not moved once the craft is round the other
+        Craft cr = new Craft();
+        cr.latest = s0;
+        cr.latestTime = t0;
+        Flight.setNode(mu, cr, true, node0, 5, 0, 0);
+        Flight.keepNodeInPlace(mu, b.name, cr); // takes the body it was set round
+        Kepler.State drifted = new Kepler.State(s0.r(), s0.v().scale(1.0005));
+        cr.latest = drifted;
+        Flight.keepNodeInPlace(mu, "Nether", cr);
+        if (cr.nodeTime != node0) problems.add("a node set round the Overworld moved when the craft was round the Nether (same GM)");
+        Flight.keepNodeInPlace(mu, b.name, cr);
+        if (cr.nodeTime == node0) problems.add("a node round its own body wasn't kept in place after the orbit drifted");
+        lines.add(String.format("  same-GM bodies: a node round the Overworld stays put round the Nether; round the Overworld it moved %.1f s with the drift", cr.nodeTime - node0));
 
         // near the node: left alone
         double near = t0 + 10;

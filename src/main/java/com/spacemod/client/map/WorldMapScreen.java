@@ -171,7 +171,7 @@ public final class WorldMapScreen extends Screen {
     }
 
     private double maxScale() { // the whole globe fits with a margin (in flight: the whole orbit)
-        // out to the whole solar system (the Overworld's orbit round the Sun)
+        // out to the whole solar system (every planet's orbit round the Sun)
         return Math.max(Math.max(radius, flying ? flightExtent : othersExtent), systemExtent()) / (Math.min(width, height) * 0.42);
     }
 
@@ -299,6 +299,10 @@ public final class WorldMapScreen extends Screen {
         boolean grid = scale > 6;       // globe shading when zoomed out
         boolean debug = Minimap.debugLines();
         boolean sunGlobe = com.spacemod.planet.Planets.isSun(planet.dimension());
+        // relief on the globe when zoomed out (Dec 6): ridges lit from the upper left of the view
+        com.spacemod.planet.ReliefGrid relief = grid && !sunGlobe ? Relief.of(planet.dimension()) : null;
+        V3 reliefLight = new V3(f[0][0] * 0.62 + f[2][0] * 0.55 - f[1][0] * 0.55, f[0][1] * 0.62 + f[2][1] * 0.55 - f[1][1] * 0.55,
+                f[0][2] * 0.62 + f[2][2] * 0.55 - f[1][2] * 0.55).normalize();
         int w = img.getWidth();
         Face[] above = new Face[w];
         for (int j = from; j < to; j++) {
@@ -323,6 +327,7 @@ public final class WorldMapScreen extends Screen {
                 // limb darkening: the globe looks round when zoomed out
                 double facing = p.x() * f[0][0] + p.y() * f[0][1] + p.z() * f[0][2];
                 double light = grid ? 0.55 + 0.45 * facing : 1.0;
+                if (relief != null && c != 0) light *= relief.shade(p, reliefLight, radius, Relief.EXAGGERATION);
                 int argb;
                 if (sunGlobe) argb = com.spacemod.orbit.SunLook.globeColour(c == 0 ? 0 : rgb ? 0xFF000000 | c : argbOf(c), bx, bz, facing); // Dec 5: the Sun glows, surveyed or not
                 else argb = c == 0 ? shade(UNEXPLORED, light) : shade(rgb ? 0xFF000000 | c : argbOf(c), light);
@@ -407,6 +412,14 @@ public final class WorldMapScreen extends Screen {
                 next.glide = true;
                 Minecraft.getInstance().setScreen(next);
                 return;
+            }
+            // round a body with no dimension (Jupiter, Dec 6): the map is the Sun's, focused on it
+            var ref = com.spacemod.client.space.OrbitView.refBody();
+            String rn = ref == null ? null : ref.name;
+            if (!java.util.Objects.equals(rn, lastRefName) && width > 0) {
+                if (ref != null && ref.parent != null && dimOf(ref) == null) setFocus(ref);
+                else if (lastRefName != null && focus != null && dimOf(focusBody()) == null) setFocus(homeBody());
+                lastRefName = rn;
             }
             remoteMap.pump();
         }
@@ -553,6 +566,9 @@ public final class WorldMapScreen extends Screen {
         return com.spacemod.orbit.Celestial.bodyOf(planet.dimension());
     }
 
+    /** The reference body last seen in space (to follow it into Jupiter's sphere of influence). */
+    private String lastRefName;
+
     /** After an SOI change: easing the zoom to frame your orbit round the new body. */
     private boolean glide;
     private long glideLastMs;
@@ -607,9 +623,19 @@ public final class WorldMapScreen extends Screen {
         return dimOf(b) != null ? 0.5 : b.radius / (Math.min(width, height) * 0.42); // planets: zoom into their map
     }
 
+    /**
+     * How far out you can zoom: the whole solar system seen from the body in view, the outermost
+     * planet's orbit included (Dec 6: it stopped at the Overworld's orbit, so Mars's and Jupiter's
+     * orbits couldn't be seen whole).
+     */
     private double systemExtent() {
         com.spacemod.orbit.SolarSystem sys = com.spacemod.orbit.Celestial.system();
-        return sys.overworld.orbit.a() * 1.15;
+        double far = 0;
+        for (com.spacemod.orbit.SolarSystem.Body b : sys.bodies())
+            if (b.parent == sys.sun && b.orbit != null) far = Math.max(far, b.orbit.a());
+        double t = systemTime(0);
+        double off = focusBody().position(t).sub(sys.sun.position(t)).length(); // the view is centred on this body
+        return (far + off) * 1.15;
     }
 
     private static double[][] frameAt(double latDeg, double lonDeg) {
@@ -751,13 +777,18 @@ public final class WorldMapScreen extends Screen {
             if (behindHome && Math.hypot(sx - cx, sy - cy) + r < homeR) continue; // fully hidden
             if (b.parent == null && !behindHome) glow(g, sx, sy, Math.max(r, 2.5), Math.max(r * 1.35, 9), 0xFFB040, 0.6F); // the Sun shines (Dec 5)
             if (r < 2.5) {
-                int col = b.parent == null ? 0xFFFFF2C0 : b.name.equals("Moon") ? 0xFFB8B8B8 : b.name.equals("Mars") ? 0xFFD0603A : b.name.equals("Nether") ? 0xFFB02A1E : 0xFF5C8CFF;
+                int col = b.parent == null ? 0xFFFFF2C0 : b.name.equals("Moon") ? 0xFFB8B8B8 : b.name.equals("Mars") ? 0xFFD0603A : b.name.equals("Nether") ? 0xFFB02A1E : b.name.equals("Jupiter") ? 0xFFD8B48A : b.name.equals("Io") ? 0xFFD8BE45
+                        : b.name.equals("Europa") ? 0xFFE6EAEC : b.name.equals("Ganymede") ? 0xFF9A948C : b.name.equals("Callisto") ? 0xFF6A6058
+                        : b.name.equals("Saturn") ? 0xFFE2CC98 : b.name.equals("Titan") ? 0xFFD89A40 : b.name.equals("Enceladus") ? 0xFFF4F8FC : 0xFF5C8CFF;
                 int d = b.parent == null ? 3 : 2;
                 g.fill((int) sx - d, (int) sy - d, (int) sx + d + 1, (int) sy + d + 1, col);
             } else {
                 double[] sun = b.parent == null ? null : view(sunPos.sub(b.position(t)).normalize(), t);
+                boolean ringed = com.spacemod.planet.GasGiant.ringed(b);
+                if (ringed) drawMapRings(g, b, t, c, true, behindHome ? homeR : 0); // Saturn (Dec 6): the far half first
                 if (!homeMode && b.name.equals(fb.name) && dimOf(b) != null) drawFocusRaster(g, b, dimOf(b), sx, sy, r, sun, t);
                 else drawSphere(g, b, sx, sy, r, sun, t, behindHome ? homeR : 0);
+                if (ringed) drawMapRings(g, b, t, c, false, behindHome ? homeR : 0);
             }
             if (r < Math.min(width, height) * 0.3) {
                 int lc = b.name.equals(fb.name) ? 0xFFFFE080 : 0xFFD0D0D0;
@@ -767,6 +798,8 @@ public final class WorldMapScreen extends Screen {
         // spacecraft orbits round the other planets (round the home planet: drawOtherOrbits / drawFlight)
         for (com.spacemod.orbit.SolarSystem.Body b : order) {
             var dim = dimOf(b);
+            // a body with no dimension (Jupiter, Dec 6) has no orbit list: your own orbit round it
+            if (dim == null && b.parent != null && flying && planner.s != null && planner.homeBody() == b) drawOwnOrbit(g, b, t, c, homeMode ? homeR : 0);
             if (dim == null || (homeMode && b.name.equals(homeBody().name))) continue;
             if (b.radius / scale < 6 && b.parent != null) continue; // the Sun's orbits are far bigger than its disc
             drawCraftOrbits(g, b, dim, t, c, homeMode ? homeR : 0);
@@ -841,6 +874,42 @@ public final class WorldMapScreen extends Screen {
     }
 
     private static final int OWN_ORBIT = 0x66CCFF;
+
+    /** Your orbit round a body that has no orbit list (Jupiter: no dimension), from your telemetry. */
+    private void drawOwnOrbit(GuiGraphics g, com.spacemod.orbit.SolarSystem.Body b, double t, com.spacemod.orbit.D3 c, double homeR) {
+        final com.spacemod.orbit.D3 at = b.position(t).sub(c);
+        final double cx = width / 2.0, cy = height / 2.0, R = b.radius;
+        final double[] centre = view(at, t);
+        com.spacemod.client.flight.NodePlanner.View v = new com.spacemod.client.flight.NodePlanner.View() {
+            @Override
+            public double[] project(com.spacemod.orbit.D3 r) {
+                double[] q = view(at.add(b.fromLocal(r)), t);
+                return new double[]{cx + q[0] / scale, cy - q[1] / scale};
+            }
+
+            @Override
+            public boolean hidden(com.spacemod.orbit.D3 r) {
+                double[] q = view(at.add(b.fromLocal(r)), t);
+                double sx = cx + q[0] / scale, sy = cy - q[1] / scale;
+                double bx = cx + centre[0] / scale, by = cy - centre[1] / scale;
+                if (q[2] < centre[2] && Math.hypot(sx - bx, sy - by) < R / scale) return true;
+                return homeR > 0 && q[2] < 0 && Math.hypot(sx - cx, sy - cy) < homeR;
+            }
+        };
+        com.spacemod.orbit.Kepler.State s;
+        try {
+            s = com.spacemod.orbit.Kepler.propagate(b.mu, planner.s.r(), planner.s.v(), t - planner.now);
+        } catch (RuntimeException ex) {
+            return;
+        }
+        com.spacemod.orbit.Orbit o = com.spacemod.orbit.Orbit.of(b.mu, s.r(), s.v());
+        double ext = orbitExtent(o, s.r(), b);
+        com.spacemod.client.flight.NodePlanner.drawOrbitPath(g, v, o.sample(720, R, ext), 0xFF000000 | OWN_ORBIT, 0x60000000 | OWN_ORBIT, 2.2F);
+        double[] q = v.project(s.r());
+        if (q == null) return;
+        g.fill((int) q[0] - 3, (int) q[1] - 3, (int) q[0] + 3, (int) q[1] + 3, 0xFFFFFFFF);
+        g.drawString(font, "You" + orbitNote(o, R), (int) q[0] + 5, (int) q[1] - 4, 0xFFFFFFFF, true);
+    }
     private double mouseX, mouseY;
 
 
@@ -901,6 +970,72 @@ public final class WorldMapScreen extends Screen {
         com.mojang.blaze3d.systems.RenderSystem.enableCull();
     }
 
+    /**
+     * Saturn's rings on the map (Dec 6): its equator's annulus in the map's view, see-through by
+     * GasGiant.ring, dark in Saturn's shadow; the half beyond Saturn's centre (far) or this side of
+     * it. c: the map's centre (canonical); occluder: the home globe's radius when it hides things.
+     */
+    private void drawMapRings(GuiGraphics g, com.spacemod.orbit.SolarSystem.Body b, double t, com.spacemod.orbit.D3 c, boolean far, double occluder) {
+        double R = b.radius, ri = com.spacemod.orbit.SolarSystem.RING_INNER, ro = com.spacemod.orbit.SolarSystem.RING_OUTER;
+        if (ro * R / scale < 2.5) return;
+        com.spacemod.orbit.D3[] rp = com.spacemod.planet.GasGiant.ringPlane(b);
+        com.spacemod.orbit.D3 centre = b.position(t).sub(c);
+        com.spacemod.orbit.D3 sunDir = com.spacemod.orbit.Celestial.system().sun.position(t).sub(b.position(t)).normalize();
+        com.spacemod.orbit.D3 nCan = rp[0].cross(rp[1]);
+        double tilt = Math.abs(sunDir.dot(nCan)), light = 0.4 + 0.6 * Math.min(1.0, tilt * 4);
+        double[] q0 = view(centre, t);
+        double cx = width / 2.0, cy = height / 2.0;
+        int nr = 48, ns = 144;
+        float[] px = new float[(nr + 1) * ns * 2], col = new float[(nr + 1) * ns * 4];
+        boolean[] back = new boolean[(nr + 1) * ns];
+        for (int i = 0; i <= nr; i++) {
+            double rr = ri + (ro - ri) * i / nr;
+            float[] rc = com.spacemod.planet.GasGiant.ring(rr);
+            for (int k = 0; k < ns; k++) {
+                double ph = 2 * Math.PI * k / ns;
+                com.spacemod.orbit.D3 off = rp[0].scale(Math.cos(ph) * rr * R).add(rp[1].scale(Math.sin(ph) * rr * R));
+                double[] q = view(centre.add(off), t);
+                int idx = i * ns + k;
+                px[idx * 2] = (float) (cx + q[0] / scale);
+                px[idx * 2 + 1] = (float) (cy - q[1] / scale);
+                back[idx] = q[2] < q0[2];
+                double along = off.dot(sunDir);
+                double sh = along < 0 && off.sub(sunDir.scale(along)).length() < R ? 0.1 : 1.0;
+                col[idx * 4] = (float) (rc[0] * light * sh);
+                col[idx * 4 + 1] = (float) (rc[1] * light * sh);
+                col[idx * 4 + 2] = (float) (rc[2] * light * sh);
+                col[idx * 4 + 3] = rc[3];
+            }
+        }
+        g.flush();
+        com.mojang.blaze3d.systems.RenderSystem.disableCull();
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
+        com.mojang.blaze3d.systems.RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getPositionColorShader);
+        org.joml.Matrix4f m = g.pose().last().pose();
+        com.mojang.blaze3d.vertex.BufferBuilder buf = com.mojang.blaze3d.vertex.Tesselator.getInstance().begin(
+                com.mojang.blaze3d.vertex.VertexFormat.Mode.TRIANGLES, com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_COLOR);
+        int drawn = 0;
+        for (int i = 0; i < nr; i++) {
+            for (int k = 0; k < ns; k++) {
+                int k1 = (k + 1) % ns;
+                int[] q = {i * ns + k, i * ns + k1, (i + 1) * ns + k1, (i + 1) * ns + k};
+                if (back[q[0]] != far) continue;
+                if (col[q[0] * 4 + 3] + col[q[2] * 4 + 3] < 0.01F) continue;
+                if (occluder > 0) {
+                    double mx = (px[q[0] * 2] + px[q[2] * 2]) / 2, my = (px[q[0] * 2 + 1] + px[q[2] * 2 + 1]) / 2;
+                    if (Math.hypot(mx - cx, my - cy) < occluder) continue;
+                }
+                for (int v : new int[]{q[0], q[1], q[2], q[0], q[2], q[3]})
+                    buf.addVertex(m, px[v * 2], px[v * 2 + 1], 0).setColor(col[v * 4], col[v * 4 + 1], col[v * 4 + 2], col[v * 4 + 3]);
+                drawn++;
+            }
+        }
+        if (drawn > 0) com.mojang.blaze3d.vertex.BufferUploader.drawWithShader(buf.buildOrThrow());
+        else buf.build();
+        com.mojang.blaze3d.systems.RenderSystem.enableCull();
+    }
+
     private void drawSphere(GuiGraphics g, com.spacemod.orbit.SolarSystem.Body b, double sx, double sy, double r,
                             @javax.annotation.Nullable double[] sun, double t, double occluder) {
         var dim = dimOf(b);
@@ -913,8 +1048,10 @@ public final class WorldMapScreen extends Screen {
         float[] px = new float[n * 2], col = new float[n * 3];
         // with the planet's map as a texture (Nov 29: one colour per mesh point looked blurry):
         // per point its place on the map, its sunlight and its haze (added in a second pass)
-        net.minecraft.resources.ResourceLocation texId = sun == null || dim == null ? null
-                : com.spacemod.client.sky.SkyTextures.texture(dim, tex, fallback);
+        boolean giant = com.spacemod.planet.GasGiant.is(b);
+        // Jupiter (Dec 6): its cloud texture, mipmapped (one colour per mesh point made swirly moire)
+        net.minecraft.resources.ResourceLocation texId = giant && sun != null ? com.spacemod.client.sky.JupiterTexture.get(b.name)
+                : sun == null || dim == null ? null : com.spacemod.client.sky.SkyTextures.texture(dim, tex, fallback);
         float[] uvs = new float[n * 2], lightOf = new float[n], hazeOf = new float[n];
         for (int i = 0; i <= SPH_RINGS; i++) {
             double rho = Math.sin(i / (double) SPH_RINGS * Math.PI / 2), nz = Math.sqrt(Math.max(0, 1 - rho * rho));
@@ -931,6 +1068,15 @@ public final class WorldMapScreen extends Screen {
                     bb = 0.72 * limb;
                 } else {
                     com.spacemod.orbit.D3 can = unview(u, v, nz, t);
+                    if (giant) { // Jupiter (Dec 6): its cloud bands (texture), lit, a little darker at the limb
+                        float[] uv = com.spacemod.client.sky.SkyTextures.uv(com.spacemod.planet.GasGiant.bodyFixed(b, can, t));
+                        uvs[k * 2] = uv[0];
+                        uvs[k * 2 + 1] = uv[1];
+                        double lit = u * sun[0] + v * sun[1] + nz * sun[2];
+                        lightOf[k] = (float) Math.min(1.0, (Math.max(0.0, Math.min(1.0, lit * 1.2 + 0.05)) + 0.07) * (0.72 + 0.28 * nz));
+                        hazeOf[k] = 0.0F;
+                        continue;
+                    }
                     com.spacemod.orbit.D3 surf = com.spacemod.orbit.Celestial.canonicalToBody(dim, can, t);
                     if (texId != null) {
                         float[] uv = com.spacemod.client.sky.SkyTextures.uv(surf);
@@ -1094,6 +1240,11 @@ public final class WorldMapScreen extends Screen {
         double bpp = scale * gpx; // blocks per window pixel
         int level = bpp <= 1.5 ? 1 : bpp <= 6 ? 4 : 16;
         com.spacemod.client.sky.SkyTextures.Tex sky = com.spacemod.client.sky.SkyTextures.get(dim);
+        // relief (Dec 6): its ridges lit by the Sun, as from a real orbit (the Sun itself: none)
+        final com.spacemod.planet.ReliefGrid relief = sun == null ? null : Relief.of(dim);
+        final V3 lightB = sun == null ? null : new V3(ax.x() * sun[0] + ay.x() * sun[1] + az.x() * sun[2],
+                ax.y() * sun[0] + ay.y() * sun[1] + az.y() * sun[2], ax.z() * sun[0] + ay.z() * sun[1] + az.z() * sun[2]).normalize();
+        final double planetR = p.radius();
         boolean overworld = dim.equals(net.minecraft.world.level.Level.OVERWORLD);
         int fallback = overworld ? 0x3C64B4 : 0x9C9B97;
         int x0 = Math.max(0, (int) Math.floor((sx - r) / gpx)), x1 = Math.min(W, (int) Math.ceil((sx + r) / gpx) + 1);
@@ -1129,6 +1280,7 @@ public final class WorldMapScreen extends Screen {
                         }
                         double lit = sun == null ? 1.0 : u * sun[0] + v * sun[1] + nz * sun[2]; // the Sun lights itself
                         double light = 0.14 + 0.86 * Math.max(0.0, Math.min(1.0, lit * 1.5 + 0.1));
+                        if (relief != null && lit > -0.15) light *= relief.shade(pv, lightB, planetR, Relief.EXAGGERATION);
                         int ir = (int) Math.min(255, cr * light * 255), ig = (int) Math.min(255, cg * light * 255), ib = (int) Math.min(255, cb * light * 255);
                         int abgr = 0xFF000000 | ib << 16 | ig << 8 | ir;
                         for (int dj = 0; dj < step && j + dj < H; dj++)
@@ -1421,10 +1573,19 @@ public final class WorldMapScreen extends Screen {
     private void drawPlanButtons(GuiGraphics g) {
         planButtons.clear();
         int x = 6, y = 44;
-        String home = homeBody().name;
+        // the body you are round (in space round Jupiter the map is the Sun's: Dec 6)
+        String home = planner.s != null && planner.homeBody() != null ? planner.homeBody().name : homeBody().name;
         com.spacemod.flight.FlightNet.Telemetry tel = com.spacemod.client.flight.FlightClient.latestTelemetry();
         java.util.List<String[]> items = new java.util.ArrayList<>();
-        for (String b : new String[]{"Moon", "Mars", "Nether", "Overworld"}) {
+        // round Jupiter (Dec 6): its moons
+        // round Saturn (Dec 6): Titan and Enceladus; from either giant, the other one too
+        String[] targets = home.equals("Jupiter") ? new String[]{"Io", "Europa", "Ganymede", "Callisto", "Saturn"}
+                : home.equals("Io") || home.equals("Europa") || home.equals("Ganymede") || home.equals("Callisto")
+                ? new String[]{"Io", "Europa", "Ganymede", "Callisto", "Jupiter"}
+                : home.equals("Saturn") ? new String[]{"Titan", "Enceladus", "Jupiter"}
+                : home.equals("Titan") || home.equals("Enceladus") ? new String[]{"Titan", "Enceladus", "Saturn"}
+                : new String[]{"Moon", "Mars", "Nether", "Jupiter", "Saturn", "Overworld"};
+        for (String b : targets) {
             if (b.equals(home) || (home.equals("Sun") && b.equals("Moon"))) continue; // round the Sun: the planets only
             items.add(new String[]{"Plan to " + b, "plan:" + b});
         }

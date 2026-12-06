@@ -44,6 +44,8 @@ public final class Atmosphere {
     }
 
     private static final Air NONE = new Air(0, 1, 0);
+    /** Titan's air (Dec 6): density at its datum (2.5 times the Overworld's default 0.02), scale height, ceiling. */
+    public static final double TITAN_DENSITY = 0.05, TITAN_SCALE_HEIGHT = 110, TITAN_CEILING = 257;
 
     /** The air of a solar-system body by name (as SolarSystem names them). */
     public static Air of(String bodyName) {
@@ -58,6 +60,11 @@ public final class Atmosphere {
         } catch (IllegalStateException e) {
             return NONE; // config not loaded (client side)
         }
+        // Titan (Dec 6): thicker air than the Overworld's (real: 1.5 bar, 4.4 times as dense), deep and
+        // hazy, up to the build limit like the Overworld's (fixed, no config)
+        if ("Titan".equals(bodyName)) return new Air(TITAN_DENSITY, TITAN_SCALE_HEIGHT, TITAN_CEILING);
+        // Jupiter (Dec 6): thick air over its cloud tops, for aerobraking (fixed, no config)
+        if (GasGiant.is(bodyName)) return new Air(GasGiant.AIR_DENSITY, GasGiant.AIR_SCALE_HEIGHT, GasGiant.AIR_CEILING);
         return NONE;
     }
 

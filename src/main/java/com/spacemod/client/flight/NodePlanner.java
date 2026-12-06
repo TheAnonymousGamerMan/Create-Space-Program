@@ -169,10 +169,7 @@ public final class NodePlanner {
             com.spacemod.orbit.SolarSystem.Body here = null;
             var cd = com.spacemod.client.ClientDim.get();
             if (cd != null && com.spacemod.planet.Planets.round(cd) != null) here = com.spacemod.orbit.Celestial.bodyOf(cd);
-            else {
-                com.spacemod.planet.Planet sp = com.spacemod.client.space.OrbitView.soiPlanet();
-                if (sp != null) here = com.spacemod.orbit.Celestial.bodyOf(sp.dimension());
-            }
+            else here = com.spacemod.client.space.OrbitView.refBody(); // Jupiter too (no dimension, Dec 6)
             if (here != null && Math.abs(here.mu - t.mu()) <= 1e-6 * here.mu) return here;
             for (com.spacemod.orbit.SolarSystem.Body b : com.spacemod.orbit.Celestial.system().bodies())
                 if (Math.abs(b.mu - t.mu()) <= 1e-6 * b.mu) return b;

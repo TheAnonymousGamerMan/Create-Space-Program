@@ -40,6 +40,7 @@ public class SpaceModClient {
         com.spacemod.client.space.HandOffClient.init();
         com.spacemod.client.ChunkWatchClient.init();
         com.spacemod.client.flight.ReentryClient.init();
+        com.spacemod.client.sky.GeyserClient.init(); // Enceladus geysers (Dec 6)
         com.spacemod.client.flight.FlightClient.init(modEventBus);
         com.spacemod.client.flight.FrameWatch.init();
         // the distant planet (globe) seen from high up

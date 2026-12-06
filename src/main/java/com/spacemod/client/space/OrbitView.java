@@ -69,7 +69,7 @@ public final class OrbitView {
     public static Planet planet() {
         Frame f = frame;
         if (!inSpace() || f == null) return null;
-        ResourceKey<Level> d = f.dim != null ? f.dim : nearestDim(f.bubble.anchorAt(time()).r(), time());
+        ResourceKey<Level> d = f.dim != null ? f.dim : nearestDim(f.bubble.anchorAt(time()).r(), time(), f.bubble.ref());
         return d == null ? null : Planets.round(d);
     }
 
@@ -78,6 +78,13 @@ public final class OrbitView {
      * planet between planets); null when not in space. The map follows this one (Dec 5): following
      * the nearest body made it jump from planet to planet on the way.
      */
+    /** In space: the bubble's reference body (the one whose sphere of influence you are in), or null. */
+    @Nullable
+    public static SolarSystem.Body refBody() {
+        Frame f = frame;
+        return !inSpace() || f == null ? null : f.bubble().ref();
+    }
+
     @Nullable
     public static Planet soiPlanet() {
         Frame f = frame;
@@ -92,16 +99,55 @@ public final class OrbitView {
      * distance to the surface, the Sun's included (Nov 30: it has a surface to come down to now).
      */
     @Nullable
-    static ResourceKey<Level> nearestDim(D3 helio, double t) {
+    static ResourceKey<Level> nearestDim(D3 helio, double t, @Nullable SolarSystem.Body ref) {
+        // round a gas giant (Dec 6): only its own moons (from Saturn's edge Ganymede could be nearer
+        // than Titan, and the view was drawn about a moon of Jupiter's); the same point (the bubble's
+        // anchor) for every caller, and a choice that sticks until another is clearly nearer: the
+        // view and the globe disagreed or flipped between moons (the globe kept reloading)
+        java.util.List<SolarSystem.Body> pool = ref != null && ref.parent != null && HandOff.dimensionOf(ref) == null && !ref.children().isEmpty()
+                ? ref.children() : Celestial.system().bodies();
         ResourceKey<Level> best = null;
-        double bd = Double.POSITIVE_INFINITY;
-        for (SolarSystem.Body b : Celestial.system().bodies()) {
+        double bd = Double.POSITIVE_INFINITY, held = Double.POSITIVE_INFINITY;
+        for (SolarSystem.Body b : pool) {
             ResourceKey<Level> d = HandOff.dimensionOf(b);
             if (d == null || Planets.round(d) == null) continue;
             double dist = helio.sub(b.position(t)).length() - b.radius;
             if (dist < bd) { bd = dist; best = d; }
+            if (d.equals(lastNearest)) held = dist;
         }
+        if (lastNearest != null && held < 1.25 * bd) return lastNearest;
+        lastNearest = best;
         return best;
+    }
+
+    @Nullable private static ResourceKey<Level> lastNearest;
+    /** Where the camera was last (heliocentric) and when: for what a gas giant hides. */
+    @Nullable private static D3 lastHelio;
+    private static double lastHelioT = Double.NaN;
+
+    /**
+     * Whether a gas giant (Jupiter, Saturn) stands in front of a body seen from the camera in space
+     * (Dec 6: the moon's globe, drawn after the sky, showed through the giant's ball): the body
+     * farther than the giant's centre and its disc wholly inside the giant's.
+     */
+    public static boolean hiddenByGiant(@Nullable SolarSystem.Body body) {
+        D3 cam = lastHelio;
+        if (body == null || cam == null || !Double.isFinite(lastHelioT)) return false;
+        double t = lastHelioT;
+        SolarSystem sys = Celestial.system();
+        D3 db = body.position(t).sub(cam);
+        double lb = db.length();
+        if (lb < 1e-6) return false;
+        for (SolarSystem.Body g : new SolarSystem.Body[]{sys.jupiter, sys.saturn}) {
+            if (g == null || g == body) continue;
+            D3 dg = g.position(t).sub(cam);
+            double lg = dg.length();
+            if (!(lg > g.radius) || lb <= lg) continue;
+            double sep = Math.acos(Math.max(-1, Math.min(1, db.dot(dg) / (lb * lg))));
+            double rg = Math.asin(Math.min(1, g.radius / lg)), rb = Math.asin(Math.min(1, body.radius / lb));
+            if (sep + rb < rg) return true;
+        }
+        return false;
     }
 
     /**
@@ -197,7 +243,9 @@ public final class OrbitView {
         }
         cam = corrected(cam, f);
         SolarSystem.State s = f.bubble.fromMC(new D3(cam.x, cam.y, cam.z), D3.ZERO, t);
-        ResourceKey<Level> dim = f.dim != null ? f.dim : nearestDim(s.r(), t);
+        ResourceKey<Level> dim = f.dim != null ? f.dim : nearestDim(f.bubble.anchorAt(t).r(), t, f.bubble.ref());
+        lastHelio = s.r();
+        lastHelioT = t;
         Planet planet = dim == null ? null : Planets.round(dim);
         if (planet == null) return null;
         SolarSystem.Body body = Celestial.bodyOf(dim);

@@ -338,6 +338,24 @@ public final class Flight {
         Vector3d v = handle.getLinearVelocity(new Vector3d());
         com.spacemod.orbit.SolarSystem.State s = bb.frame.fromMC(new D3(pos.x(), pos.y(), pos.z()), new D3(v.x, v.y, v.z), t);
         D3 r = ref.toLocal(s.relR()), vv = ref.toLocal(s.relV());
+        // Jupiter (Dec 6): no surface; deep in its clouds the pressure pushes a ship back out
+        if (com.spacemod.planet.GasGiant.is(ref)) {
+            double hh = r.length() - ref.radius;
+            D3 up = r.scale(1.0 / r.length());
+            double vr = vv.dot(up), vr2 = com.spacemod.planet.GasGiant.pushedRadialSpeed(hh, vr);
+            if (vr2 != vr) {
+                D3 dv = up.scale(vr2 - vr);
+                vv = vv.add(dv);
+                D3 dvMC = com.spacemod.orbit.SpaceBubble.mirror(ref.fromLocal(dv));
+                handle.addLinearAndAngularVelocity(new Vector3d(dvMC.x(), dvMC.y(), dvMC.z()), new Vector3d());
+                if (level.getGameTime() - c.lastPushTell > 60) {
+                    c.lastPushTell = level.getGameTime();
+                    tell(ship, String.format("%s's crushing pressure pushes you back out (%.0f m above the cloud tops)", ref.name, hh)); // Saturn too (Dec 6)
+                    SpaceMod.LOGGER.info("[" + ref.name.toLowerCase(java.util.Locale.ROOT) + "] ship {} pushed back out at {} m above the cloud tops (radial {} -> {} m/s)", ship.getUniqueId(),
+                            String.format("%.0f", hh), String.format("%.2f", vr), String.format("%.2f", vr2));
+                }
+            }
+        }
         double rho = air.density(r.length() - ref.radius);
         c.airDensity = rho;
         if (rho <= 0) return;

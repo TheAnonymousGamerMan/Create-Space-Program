@@ -2,6 +2,10 @@
   "dimension.spacemod.moon": "The Moon",
   "dimension.spacemod.mars": "Mars",
   "dimension.spacemod.sun": "Sun",
+  "dimension.spacemod.io": "Io",
+  "dimension.spacemod.europa": "Europa",
+  "dimension.spacemod.ganymede": "Ganymede",
+  "dimension.spacemod.callisto": "Callisto",
   "key.categories.spacemod": "Space Mod",
   "key.spacemod.minimap": "Toggle minimap",
   "key.spacemod.minimap_zoom": "Minimap zoom",
@@ -35,5 +39,13 @@
   "block.spacemod.high_pressurizer": "High Pressurizer",
   "biome.spacemod.sun_photosphere": "Photosphere",
   "biome.spacemod.sun_spot": "Sunspot",
-  "biome.spacemod.sun_faculae": "Faculae"
+  "biome.spacemod.sun_faculae": "Faculae",
+  "dimension.spacemod.titan": "Titan",
+  "dimension.spacemod.enceladus": "Enceladus",
+  "biome.spacemod.titan_dunes": "Titan Dunes",
+  "biome.spacemod.titan_highlands": "Titan Highlands",
+  "biome.spacemod.titan_lakes": "Titan Lakes",
+  "biome.spacemod.enceladus_plains": "Enceladus Plains",
+  "biome.spacemod.enceladus_cratered": "Enceladus Cratered Plains",
+  "biome.spacemod.enceladus_stripes": "Tiger Stripes"
 }

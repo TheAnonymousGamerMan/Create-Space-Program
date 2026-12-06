@@ -126,6 +126,8 @@ public final class GlobeRenderer {
         // camera would have over this planet, and which way (in client axes) its centre lies
         boolean inSpace = sky != null && sky.inSpace();
         if (inSpace && !sky.planet().dimension().equals(planet.dimension())) return; // the globe holds another planet
+        // round Jupiter or Saturn (Dec 6): a moon behind the giant isn't drawn over it
+        if (inSpace && com.spacemod.client.space.OrbitView.hiddenByGiant(com.spacemod.orbit.Celestial.bodyOf(planet.dimension()))) return;
         double camY = sky != null && inSpace ? sky.virtualY() : cam.y;
         float alpha = inSpace ? 1.0F : alpha(camY);
         if (alpha <= 0) return;
@@ -238,6 +240,7 @@ public final class GlobeRenderer {
         if (!com.spacemod.planet.Planets.hasAir(dim)) return null;
         if (com.spacemod.planet.Planets.isNether(dim)) return new float[]{1.00F, 0.38F, 0.22F, 1.0F};
         if (dim.equals(com.spacemod.planet.Planets.MARS.dimension())) return new float[]{0.85F, 0.62F, 0.45F, 0.45F};
+        if (com.spacemod.planet.Planets.isTitan(dim)) return new float[]{0.95F, 0.62F, 0.25F, 1.2F}; // Titan's thick orange haze (Dec 6)
         return new float[]{0.30F, 0.55F, 1.00F, 1.0F};
     }
 

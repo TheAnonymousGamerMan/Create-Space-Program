@@ -85,6 +85,8 @@ public final class Craft {
     public double nodeMu;
     /** The body the node was set round (taken on the first tick after it is set): the Nether and the Overworld share a GM. */
     public String nodeRef;
+    /** Game tick of the last "Jupiter pushes you back" message (Dec 6). */
+    public long lastPushTell = Long.MIN_VALUE / 4;
     /** Delta-v the engines have applied since then (velocity change beyond a free coast, thrusting ticks only). */
     public D3 nodeApplied = D3.ZERO;
     /** The previous tick's state, for measuring the applied delta-v. */

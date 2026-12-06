@@ -58,6 +58,18 @@ public final class PlanetDensityFunctions {
         TYPES.register("nether_height", () -> NetherTerrain.MAP_CODEC);
         TYPES.register("nether_climate", () -> NetherTerrain.Climate.MAP_CODEC);
         TYPES.register("nether_humidity", () -> NetherTerrain.Humidity.MAP_CODEC);
+        // Jupiter's moons (Dec 6): io_height, io_climate, europa_height, ...
+        for (JovianTerrain.Style st : JovianTerrain.Style.values()) {
+            String n = st.name().toLowerCase(java.util.Locale.ROOT);
+            TYPES.register(n + "_height", () -> st.height.mapCodec);
+            TYPES.register(n + "_climate", () -> st.climate.mapCodec);
+        }
+        // Saturn's moons (Dec 6): titan_height, titan_climate, enceladus_height, enceladus_climate
+        for (SaturnTerrain.Style st : SaturnTerrain.Style.values()) {
+            String n = st.name().toLowerCase(java.util.Locale.ROOT);
+            TYPES.register(n + "_height", () -> st.height.mapCodec);
+            TYPES.register(n + "_climate", () -> st.climate.mapCodec);
+        }
         TYPES.register("sun_height", () -> SunTerrain.MAP_CODEC);
         TYPES.register("sun_climate", () -> SunTerrain.Climate.MAP_CODEC);
     }

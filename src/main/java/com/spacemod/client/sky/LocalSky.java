@@ -42,6 +42,8 @@ public final class LocalSky {
                         boolean inSpace, double virtualY, double[] radialClient, double otherRadius) {}
 
     private static State cache;
+    /** How much of space shows through Titan's haze from the ground (0 a bright sky, 1 black space). */
+    public static final double TITAN_SPACE = 0.55;
     private static long cacheGameTime = Long.MIN_VALUE;
     private static float cachePt = Float.NaN;
     private static double cacheX = Double.NaN, cacheY, cacheZ;
@@ -91,6 +93,10 @@ public final class LocalSky {
         double space = Math.pow(thin, 1.6);
         // airless worlds (the Moon): a black sky with stars, at noon too
         if (!com.spacemod.planet.Planets.hasAir(level.dimension())) space = 1.0;
+        // Titan (Dec 6, "no space on Titan when looking at the sky"): its haze is a dim amber veil, not
+        // a bright daytime sky, so space shows through from the ground: the stars faintly by day,
+        // Saturn and the Sun solid over it
+        if (com.spacemod.planet.Planets.isTitan(level.dimension())) space = Math.max(space, TITAN_SPACE);
         // the Sun: no air to speak of, but its glow fills the sky (orange, from its biomes)
         if (onSun) space = Math.max(0.0, Math.min(1.0, (cam.y - (level.getSeaLevel() + 200.0)) / 400.0));
         cache = new State(t, sun, moon, local, Celestial.moonPhase(t), space, lastAxes, height, planet,

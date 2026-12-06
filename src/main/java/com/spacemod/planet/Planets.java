@@ -61,7 +61,44 @@ public final class Planets {
     public static final Planet NETHER = new Planet("Nether", Level.NETHER, 1.0, 16384);
 
     /** Overworld first: the others' sizes are fractions or multiples of its size (PlanetSizes.configure). */
-    public static final List<Planet> ALL = List.of(OVERWORLD, MOON, MARS, SUN, NETHER);
+    /**
+     * Jupiter's moons (Dec 6): small airless worlds, each half the Overworld's circumference (like
+     * our Moon) with its real gravity (JovianTerrain draws them; SolarSystem.JovianMoon places them).
+     */
+    public static final Planet IO = new Planet("Io", ResourceKey.create(Registries.DIMENSION, SpaceMod.id("io")), 1.80 / 11.0, 8192);
+    public static final Planet EUROPA = new Planet("Europa", ResourceKey.create(Registries.DIMENSION, SpaceMod.id("europa")), 1.31 / 11.0, 8192);
+    public static final Planet GANYMEDE = new Planet("Ganymede", ResourceKey.create(Registries.DIMENSION, SpaceMod.id("ganymede")), 1.43 / 11.0, 8192);
+    public static final Planet CALLISTO = new Planet("Callisto", ResourceKey.create(Registries.DIMENSION, SpaceMod.id("callisto")), 1.24 / 11.0, 8192);
+    public static final List<Planet> JOVIAN = List.of(IO, EUROPA, GANYMEDE, CALLISTO);
+
+    /**
+     * Saturn's moons (Dec 6, SaturnTerrain draws them; SolarSystem.KronianMoon places them):
+     * Titan half the Overworld's circumference, 0.14 g, thick hazy orange air (denser than the
+     * Overworld's), dunes, highlands and dark polar lakes; Enceladus a quarter of the Overworld's
+     * circumference, very light (0.6 m/s^2), airless, bright ice with blue "tiger stripe" rifts and
+     * geysers near its south pole.
+     */
+    public static final Planet TITAN = new Planet("Titan", ResourceKey.create(Registries.DIMENSION, SpaceMod.id("titan")), 1.51 / 11.0, 8192);
+    public static final Planet ENCELADUS = new Planet("Enceladus", ResourceKey.create(Registries.DIMENSION, SpaceMod.id("enceladus")), 0.6 / 11.0, 4096);
+    public static final List<Planet> KRONIAN = List.of(TITAN, ENCELADUS);
+
+    public static final List<Planet> ALL = List.of(OVERWORLD, MOON, MARS, SUN, NETHER, IO, EUROPA, GANYMEDE, CALLISTO, TITAN, ENCELADUS);
+
+    /** One of Saturn's moons' dimensions. */
+    public static boolean isKronian(@Nullable ResourceKey<Level> dimension) {
+        for (Planet p : KRONIAN) if (p.dimension().equals(dimension)) return true;
+        return false;
+    }
+
+    public static boolean isTitan(@Nullable ResourceKey<Level> dimension) {
+        return TITAN.dimension().equals(dimension);
+    }
+
+    /** One of Jupiter's moons' dimensions. */
+    public static boolean isJovian(@Nullable ResourceKey<Level> dimension) {
+        for (Planet p : JOVIAN) if (p.dimension().equals(dimension)) return true;
+        return false;
+    }
 
     /** The Nether's dimension (round in worlds made since Dec 5). */
     public static boolean isNether(@Nullable ResourceKey<Level> dimension) {
@@ -83,7 +120,8 @@ public final class Planets {
     /** Worlds without seas: no water underlay on the globe, no ocean colours (the Moon, Mars). */
     public static boolean dry(ResourceKey<Level> dimension) {
         return dimension.equals(MOON.dimension()) || dimension.equals(MARS.dimension()) || dimension.equals(SUN.dimension())
-                || dimension.equals(NETHER.dimension()); // the Nether's seas are lava
+                || dimension.equals(NETHER.dimension()) // the Nether's seas are lava
+                || isJovian(dimension) || dimension.equals(ENCELADUS.dimension()); // Titan has lakes
     }
 
     /**
@@ -91,7 +129,8 @@ public final class Planets {
      * The drag model's numbers are Atmosphere's (FlightConfig).
      */
     public static boolean hasAir(ResourceKey<Level> dimension) {
-        return dimension.equals(OVERWORLD.dimension()) || dimension.equals(MARS.dimension()) || dimension.equals(NETHER.dimension());
+        return dimension.equals(OVERWORLD.dimension()) || dimension.equals(MARS.dimension()) || dimension.equals(NETHER.dimension())
+                || isTitan(dimension);
     }
 
     /** Whether the weather simulation (water clouds, rain, storms) runs on a planet: the Overworld only. */

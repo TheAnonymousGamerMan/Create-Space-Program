@@ -35,7 +35,9 @@ public abstract class LevelWeatherMixin {
         // Mars too: air, but no water weather (Nov 30)
         // the Nether too (Dec 5): air, but no rain (it has sky light now, so vanilla would run weather there)
         return id.equals(SpaceMod.id("space")) || id.equals(SpaceMod.id("moon")) || id.equals(SpaceMod.id("mars")) || id.equals(SpaceMod.id("sun"))
-                || id.equals(net.minecraft.world.level.Level.NETHER.location());
+                || id.equals(net.minecraft.world.level.Level.NETHER.location())
+                || id.equals(SpaceMod.id("io")) || id.equals(SpaceMod.id("europa")) || id.equals(SpaceMod.id("ganymede")) || id.equals(SpaceMod.id("callisto"))
+                || id.equals(SpaceMod.id("titan")) || id.equals(SpaceMod.id("enceladus")); // Saturn's moons (Dec 6): no water weather
     }
 
     @Inject(method = "getRainLevel", at = @At("HEAD"), cancellable = true)

@@ -57,6 +57,31 @@ public final class SolarSystem {
      * seconds into a new world.
      */
     public static final double NETHER_GRAVITY = OVERWORLD_GRAVITY;
+    /**
+     * Jupiter (Dec 6): a gas giant you orbit but can't land on (user: no landing, big but light, no
+     * moons yet). 2.5 times the Overworld's size; a tenth of the Sun's mass (much more and the Sun
+     * could no longer be the fixed centre of the patched conics), so about 1.4 m/s^2 at the cloud
+     * tops. Five times the Overworld's distance: its sphere of influence (about 0.4 of its orbit's
+     * radius) stays well clear of Mars's. A fast spin (a day of 500 s), like the real one's 10 h.
+     */
+    public static final double JUPITER_MASS_OF_SUN = 0.1;
+    public static final double JUPITER_RADIUS_RATIO = 2.5;
+    public static final double JUPITER_DISTANCE_RATIO = 5.0;
+    public static final double JUPITER_SOLAR_DAY = 500.0;
+    public static final double JUPITER_FIRST_WINDOW = 4800.0;
+    /**
+     * Saturn (Dec 6): a gas giant a bit smaller than Jupiter (0.85 of its radius) and lighter (0.3
+     * of its mass), at 10 times the Overworld's distance (real 9.5), its spin axis tilted 26.7
+     * degrees (as the real one) so its rings open up seen from the inner planets. Orbit only.
+     */
+    public static final double SATURN_MASS_OF_SUN = 0.03;
+    public static final double SATURN_RADIUS_RATIO = 0.85 * JUPITER_RADIUS_RATIO;
+    public static final double SATURN_DISTANCE_RATIO = 10.0;
+    public static final double SATURN_SOLAR_DAY = 540.0;
+    public static final double SATURN_FIRST_WINDOW = 7200.0;
+    public static final double SATURN_TILT_DEG = 26.7, SATURN_NODE_DEG = 40.0;
+    /** Its rings (look only, user): inner and outer edge, in Saturn radii (the real C ring to the A ring). */
+    public static final double RING_INNER = 1.24, RING_OUTER = 2.27;
     public static final double NETHER_DISTANCE_RATIO = 0.33;
     public static final double NETHER_SOLAR_DAY = 1200.0;
     public static final double NETHER_FIRST_WINDOW = 2400.0;
@@ -142,7 +167,7 @@ public final class SolarSystem {
     }
 
     public final double circumference;
-    public final Body sun, overworld, moon, mars, nether;
+    public final Body sun, overworld, moon, mars, nether, jupiter, io, europa, ganymede, callisto, saturn, titan, enceladus;
     private final List<Body> all;
 
     private SolarSystem(double circumference, double gEarth, double gMoon) {
@@ -189,7 +214,37 @@ public final class SolarSystem {
         double uN0 = Math.PI + nE * NETHER_FIRST_WINDOW + leadN - nN * NETHER_FIRST_WINDOW;
         double spinN = 2 * Math.PI / NETHER_SOLAR_DAY + nN;
         nether = new Body("Nether", sun, muN, re, NETHER_GRAVITY, new Circular(aN, nN, uN0, Rot.IDENTITY), Rot.IDENTITY, spinN, 0);
-        all = List.of(sun, overworld, moon, mars, nether);
+        // Jupiter (Dec 6): a gas giant, 2.5 times the Overworld's size and a tenth of the Sun's mass,
+        // well beyond Mars; no dimension (orbit only)
+        double muJ = JUPITER_MASS_OF_SUN * muS, rJ = JUPITER_RADIUS_RATIO * re;
+        double aJ = JUPITER_DISTANCE_RATIO * aE;
+        double nJ = Math.sqrt((muS + muJ) / (aJ * aJ * aJ));
+        double aTJ = 0.5 * (aE + aJ);
+        double tTJ = Math.PI * Math.sqrt(aTJ * aTJ * aTJ / muS);
+        double leadJ = Math.PI - nJ * tTJ;
+        double uJ0 = Math.PI + nE * JUPITER_FIRST_WINDOW + leadJ - nJ * JUPITER_FIRST_WINDOW;
+        double spinJ = 2 * Math.PI / JUPITER_SOLAR_DAY + nJ;
+        jupiter = new Body("Jupiter", sun, muJ, rJ, muJ / (rJ * rJ), new Circular(aJ, nJ, uJ0, Rot.IDENTITY), Rot.IDENTITY, spinJ, 0);
+        // Jupiter's four big moons (Dec 6): each a small airless world of its own, tidally locked
+        // (longitude 0 facing Jupiter), on circular orbits in Jupiter's equator (the ecliptic here)
+        io = jovian("Io", JovianMoon.IO, re, rJ);
+        europa = jovian("Europa", JovianMoon.EUROPA, re, rJ);
+        ganymede = jovian("Ganymede", JovianMoon.GANYMEDE, re, rJ);
+        callisto = jovian("Callisto", JovianMoon.CALLISTO, re, rJ);
+        // Saturn (Dec 6): beyond Jupiter, tilted, with Titan and Enceladus
+        double muSa = SATURN_MASS_OF_SUN * muS, rSa = SATURN_RADIUS_RATIO * re;
+        double aSa = SATURN_DISTANCE_RATIO * aE;
+        double nSa = Math.sqrt((muS + muSa) / (aSa * aSa * aSa));
+        double aTS = 0.5 * (aE + aSa);
+        double tTS = Math.PI * Math.sqrt(aTS * aTS * aTS / muS);
+        double leadS = Math.PI - nSa * tTS;
+        double uS0 = Math.PI + nE * SATURN_FIRST_WINDOW + leadS - nSa * SATURN_FIRST_WINDOW;
+        double spinS = 2 * Math.PI / SATURN_SOLAR_DAY + nSa;
+        Rot tilt = Rot.orbitPlane(Math.toRadians(SATURN_TILT_DEG), Math.toRadians(SATURN_NODE_DEG));
+        saturn = new Body("Saturn", sun, muSa, rSa, muSa / (rSa * rSa), new Circular(aSa, nSa, uS0, Rot.IDENTITY), tilt, spinS, 0);
+        titan = kronian("Titan", KronianMoon.TITAN, re, rSa);
+        enceladus = kronian("Enceladus", KronianMoon.ENCELADUS, re, rSa);
+        all = List.of(sun, overworld, moon, mars, nether, jupiter, io, europa, ganymede, callisto, saturn, titan, enceladus);
     }
 
     public static SolarSystem of(double overworldCircumference) {
@@ -201,6 +256,64 @@ public final class SolarSystem {
     }
 
     public List<Body> bodies() { return all; }
+
+    /**
+     * Jupiter's moons (Dec 6): size (half the Overworld's radius, like our Moon: a power of two so
+     * the world's circumference stays whole), real surface gravity, distance in Jupiter radii (the
+     * real order, spread out so their spheres of influence stay apart round this light Jupiter:
+     * real ones are 5.9, 9.4, 15.0 and 26.4) and where each starts round it.
+     */
+    public enum JovianMoon {
+        IO(0.5, 1.80, 5.9, 20), EUROPA(0.5, 1.31, 11.5, 140), GANYMEDE(0.5, 1.43, 21.0, 250), CALLISTO(0.5, 1.24, 38.0, 330);
+
+        public final double radiusRatio, gravity, distanceRadii, startDeg;
+
+        JovianMoon(double radiusRatio, double gravity, double distanceRadii, double startDeg) {
+            this.radiusRatio = radiusRatio;
+            this.gravity = gravity;
+            this.distanceRadii = distanceRadii;
+            this.startDeg = startDeg;
+        }
+    }
+
+    private Body jovian(String name, JovianMoon m, double re, double rJ) {
+        double r = m.radiusRatio * re, mu = m.gravity * r * r;
+        double a = m.distanceRadii * rJ;
+        double n = Math.sqrt((jupiter.mu + mu) / (a * a * a));
+        Circular orb = new Circular(a, n, Math.toRadians(m.startDeg), Rot.IDENTITY);
+        return new Body(name, jupiter, mu, r, m.gravity, orb, Rot.IDENTITY, n, orb.u0() + Math.PI);
+    }
+
+    /**
+     * Saturn's moons (Dec 6): size (Titan half the Overworld's radius like our Moon, Enceladus a
+     * quarter), gravity (Titan's real 0.14 g; Enceladus's real 0.012 g raised to 0.6 m/s^2 so you
+     * don't float off it for half a minute at every step), distance in Saturn radii (real: 20.3
+     * and 3.95), how far its orbit is tipped from Saturn's equator (Titan's 15 degrees, real 0.3, so
+     * its sky shows the rings open rather than edge-on) and where it starts.
+     */
+    public enum KronianMoon {
+        TITAN(0.5, 1.51, 20.3, 15.0, 60), ENCELADUS(0.25, 0.6, 3.95, 0.0, 200);
+
+        public final double radiusRatio, gravity, distanceRadii, inclinationDeg, startDeg;
+
+        KronianMoon(double radiusRatio, double gravity, double distanceRadii, double inclinationDeg, double startDeg) {
+            this.radiusRatio = radiusRatio;
+            this.gravity = gravity;
+            this.distanceRadii = distanceRadii;
+            this.inclinationDeg = inclinationDeg;
+            this.startDeg = startDeg;
+        }
+    }
+
+    /** Tidally locked, in Saturn's equator tipped by the moon's inclination about the same line of nodes. */
+    private Body kronian(String name, KronianMoon m, double re, double rS) {
+        double r = m.radiusRatio * re, mu = m.gravity * r * r;
+        double a = m.distanceRadii * rS;
+        double n = Math.sqrt((saturn.mu + mu) / (a * a * a));
+        Rot plane = Rot.orbitPlane(Math.toRadians(SATURN_TILT_DEG + m.inclinationDeg), Math.toRadians(SATURN_NODE_DEG));
+        Circular orb = new Circular(a, n, Math.toRadians(m.startDeg), plane);
+        return new Body(name, saturn, mu, r, m.gravity, orb, plane, n, orb.u0() + Math.PI);
+    }
 
     public Body byName(String name) {
         for (Body b : all) if (b.name.equalsIgnoreCase(name)) return b;

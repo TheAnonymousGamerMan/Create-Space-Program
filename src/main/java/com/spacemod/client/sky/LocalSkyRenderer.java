@@ -136,6 +136,19 @@ public final class LocalSkyRenderer {
         }
         // the other planet (the Moon, or the Overworld from the Moon): a lit sphere of its true size
         drawOtherBody(tess, pose, st, level, clear, fogSetup);
+        // Jupiter and Saturn (Dec 6): their banded balls, from anywhere (no dimensions of their own);
+        // the farther first, so the nearer is drawn over it
+        {
+            com.spacemod.orbit.SolarSystem sys = Celestial.system();
+            com.spacemod.orbit.SolarSystem.Body hb = Celestial.bodyOf(st.planet().dimension());
+            com.spacemod.orbit.SolarSystem.Body g1 = sys.jupiter, g2 = sys.saturn;
+            if (hb != null && hb.position(st.t()).sub(g1.position(st.t())).length() < hb.position(st.t()).sub(g2.position(st.t())).length()) {
+                g1 = sys.saturn;
+                g2 = sys.jupiter;
+            }
+            drawGasGiant(tess, pose, st, clear, fogSetup, g1);
+            drawGasGiant(tess, pose, st, clear, fogSetup, g2);
+        }
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         RenderSystem.disableBlend();
         RenderSystem.defaultBlendFunc();
@@ -413,6 +426,231 @@ public final class LocalSkyRenderer {
         additive();
         RenderSystem.enableCull();
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+    }
+
+    /** Smallest Jupiter is drawn (radius): far away it is a bright point, not nothing. */
+    private static final double GIANT_MIN_RADIUS = Math.toRadians(0.08);
+
+    /**
+     * Jupiter (Dec 6) as a ball in the sky, wherever you are: its true direction and size from the
+     * camera (from the Overworld about 0.9 degrees across on a 16384 world; round it, most of the
+     * sky). Each vertex is a ray from the camera hitting the sphere (exact, near or far), coloured
+     * from its cloud bands (JupiterTexture) at that point of its spinning body, lit by the Sun from
+     * Jupiter's side, with a faint glow of air round its edge. Hidden below the horizon on a planet.
+     */
+    private static void drawGasGiant(Tesselator tess, PoseStack pose, LocalSky.State st, float clear, Runnable fogSetup,
+                                     com.spacemod.orbit.SolarSystem.Body j) {
+        com.spacemod.orbit.SolarSystem sys = Celestial.system();
+        boolean ringed = com.spacemod.planet.GasGiant.ringed(j);
+        net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> here = st.planet().dimension();
+        com.spacemod.orbit.SolarSystem.Body hb = Celestial.bodyOf(here);
+        if (hb == null || hb == j) return;
+        double t = st.t();
+        com.spacemod.planet.GlobeFrame.Axes axes = st.axes();
+        double[] upC = st.radialClient();
+        com.spacemod.planet.CubeSphere.V3 upB = axes.toPlanet(upC[0], upC[1], upC[2]);
+        double ul = Math.sqrt(upB.x() * upB.x() + upB.y() * upB.y() + upB.z() * upB.z());
+        D3 at = new D3(upB.x(), upB.y(), upB.z()).scale((st.planet().radius() + st.height()) / ul);
+        D3 rel = Celestial.canonicalToBody(here, j.position(t).sub(hb.position(t)), t).sub(at);
+        double dist = rel.length(), R = j.radius;
+        if (!(dist > R * 1.0005)) return;
+        D3 dB = rel.scale(1.0 / dist);
+        double[] d = norm(axes.toClient(new com.spacemod.planet.CubeSphere.V3(dB.x(), dB.y(), dB.z())));
+        double alpha = Math.asin(Math.min(0.996, R / dist));
+        double alphaDrawn = Math.max(alpha, GIANT_MIN_RADIUS);
+        // below the horizon (on a planet's surface; in orbit the dip lowers it)
+        double el = Math.asin(Math.max(-1, Math.min(1, d[0] * upC[0] + d[1] * upC[1] + d[2] * upC[2])));
+        if (el + st.local().dip() < -alphaDrawn - Math.toRadians(2.0)) return;
+        // the Sun as seen from Jupiter, in client axes
+        D3 sunB = Celestial.canonicalToBody(here, sys.sun.position(t).sub(j.position(t)), t).normalize();
+        double[] sc = axes.toClient(new com.spacemod.planet.CubeSphere.V3(sunB.x(), sunB.y(), sunB.z()));
+        double[] e1 = cross(d, new double[]{0, 1, 0});
+        if (len(e1) < 1e-4) e1 = cross(d, new double[]{1, 0, 0});
+        e1 = norm(e1);
+        double[] e2 = norm(cross(d, e1));
+        // Saturn's rings (Dec 6): their plane, the Sun's direction from Saturn (canonical), the camera
+        // to Saturn in the sky frame and the ring axes there
+        D3 sunCan = sys.sun.position(t).sub(j.position(t)).normalize();
+        D3 ringN = j.fromLocal(new D3(0, 1, 0));
+        D3[] rp = com.spacemod.planet.GasGiant.ringPlane(j);
+        D3 re1 = Celestial.canonicalToBody(here, rp[0], t), re2 = Celestial.canonicalToBody(here, rp[1], t);
+        if (ringed) drawRings(tess, pose, st, j, rel, re1, re2, d, alphaDrawn, sunCan, ringN, rp, clear, true);
+        int rings = 40, sectors = 96, n = (rings + 1) * sectors;
+        float[] pos = new float[n * 3], uvs = new float[n * 2], light = new float[n];
+        double sinA = Math.sin(alpha), scaleUp = alphaDrawn / alpha; // a far point is drawn bigger, same picture
+        for (int i = 0; i <= rings; i++) {
+            double th = Math.asin(Math.min(1.0, sinA * Math.sin(i / (double) rings * Math.PI / 2)));
+            double ct = Math.cos(th), stt = Math.sin(th);
+            // the ray's hit on the sphere (camera at the origin, centre at dist along d)
+            double s = dist * ct - Math.sqrt(Math.max(0.0, R * R - dist * dist * stt * stt));
+            double thDrawn = Math.min(Math.toRadians(88), th * scaleUp), cd = Math.cos(thDrawn), sd = Math.sin(thDrawn);
+            for (int k = 0; k < sectors; k++) {
+                double ph = 2 * Math.PI * k / sectors, cp = Math.cos(ph), sp = Math.sin(ph);
+                double wx = ct * d[0] + stt * (cp * e1[0] + sp * e2[0]);
+                double wy = ct * d[1] + stt * (cp * e1[1] + sp * e2[1]);
+                double wz = ct * d[2] + stt * (cp * e1[2] + sp * e2[2]);
+                double nx = (s * wx - dist * d[0]) / R, ny = (s * wy - dist * d[1]) / R, nz = (s * wz - dist * d[2]) / R;
+                int idx = i * sectors + k;
+                pos[idx * 3] = (float) (100.0 * (cd * d[0] + sd * (cp * e1[0] + sp * e2[0])));
+                pos[idx * 3 + 1] = (float) (100.0 * (cd * d[1] + sd * (cp * e1[1] + sp * e2[1])));
+                pos[idx * 3 + 2] = (float) (100.0 * (cd * d[2] + sd * (cp * e1[2] + sp * e2[2])));
+                com.spacemod.planet.CubeSphere.V3 nb = axes.toPlanet(nx, ny, nz);
+                D3 can = Celestial.bodyToCanonical(here, new D3(nb.x(), nb.y(), nb.z()), t);
+                float[] uv = SkyTextures.uv(com.spacemod.planet.GasGiant.bodyFixed(j, can, t));
+                uvs[idx * 2] = uv[0];
+                uvs[idx * 2 + 1] = uv[1];
+                double lit = nx * sc[0] + ny * sc[1] + nz * sc[2];
+                double shade = 1.0;
+                if (ringed) { // the rings' shadow across the clouds
+                    D3 P = can.scale(R);
+                    double sn = sunCan.dot(ringN);
+                    if (Math.abs(sn) > 1e-4) {
+                        double sh = -P.dot(ringN) / sn;
+                        if (sh > 0) shade = 1.0 - 0.75 * com.spacemod.planet.GasGiant.ring(P.fma(sh, sunCan).length() / R)[3];
+                    }
+                }
+                light[idx] = (float) (Math.min(1.0, Math.max(0.0, Math.min(1.0, lit * 1.2 + 0.05)) * 1.05 + 0.02) * shade);
+            }
+        }
+        boolean opaque = st.space() > 0.5;
+        FogRenderer.setupNoFog();
+        RenderSystem.disableCull();
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        float a;
+        if (opaque) {
+            RenderSystem.defaultBlendFunc();
+            a = 1.0F;
+        } else {
+            additive();
+            a = clear;
+        }
+        Matrix4f m = pose.last().pose();
+        RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+        RenderSystem.setShaderTexture(0, JupiterTexture.get(j.name));
+        BufferBuilder bb = tess.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        float[] qu = new float[4];
+        for (int i = 0; i < rings; i++) {
+            for (int k = 0; k < sectors; k++) {
+                int[] q = quad(i, k, sectors);
+                float lo = 9, hi = -9;
+                for (int c = 0; c < 4; c++) { qu[c] = uvs[q[c] * 2]; lo = Math.min(lo, qu[c]); hi = Math.max(hi, qu[c]); }
+                if (hi - lo > 0.5F) for (int c = 0; c < 4; c++) if (qu[c] < 0.5F) qu[c] += 1.0F;
+                for (int c = 0; c < 4; c++) {
+                    int v = q[c];
+                    float l = light[v];
+                    bb.addVertex(m, pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]).setUv(qu[c], uvs[v * 2 + 1]).setColor(l, l, l, a);
+                }
+            }
+        }
+        BufferUploader.drawWithShader(bb.buildOrThrow());
+        // its air: a faint pale glow just round the edge
+        if (alpha > Math.toRadians(0.3)) {
+            additive();
+            RenderSystem.setShader(GameRenderer::getPositionColorShader);
+            pose.pushPose();
+            pose.mulPose(new Quaternionf().rotationTo(0.0F, 1.0F, 0.0F, (float) d[0], (float) d[1], (float) d[2]));
+            float r0 = (float) (100.0 * Math.tan(Math.min(Math.toRadians(88), alphaDrawn)));
+            float r1 = (float) (100.0 * Math.tan(Math.min(Math.toRadians(89), alphaDrawn * 1.025 + Math.toRadians(0.05))));
+            ring(tess, pose.last().pose(), r0, r1, 0.95F, 0.85F, 0.70F, 0.30F * clear, 0.0F);
+            pose.popPose();
+        }
+        if (ringed) drawRings(tess, pose, st, j, rel, re1, re2, d, alphaDrawn, sunCan, ringN, rp, clear, false);
+        RenderSystem.enableCull();
+        additive();
+        fogSetup.run();
+    }
+
+    /**
+     * Saturn's rings (Dec 6, look only): a flat annulus in its equator, each mesh point placed in
+     * the sky in its true direction from the camera (exact near or far), coloured and see-through
+     * by GasGiant.ring, lit on the Sun's side (dimmer seen from the unlit side), dark in Saturn's
+     * shadow. Drawn in two halves round the ball: the far half (beyond Saturn's centre, not where
+     * the ball covers it) before it, the near half after it. rel: camera to Saturn, sky frame; e1, e2:
+     * the ring plane's axes, sky frame; d: the direction to Saturn, client axes.
+     */
+    private static void drawRings(Tesselator tess, PoseStack pose, LocalSky.State st, com.spacemod.orbit.SolarSystem.Body j,
+                                  D3 rel, D3 e1, D3 e2, double[] d, double alphaBall, D3 sunCan, D3 ringN, D3[] rpCan,
+                                  float clear, boolean far) {
+        double R = j.radius, dist = rel.length();
+        double ri = com.spacemod.orbit.SolarSystem.RING_INNER, ro = com.spacemod.orbit.SolarSystem.RING_OUTER;
+        // too small to see: nothing (the ball's bright point is enough)
+        if (Math.asin(Math.min(1.0, ro * R / dist)) < Math.toRadians(0.05)) return;
+        com.spacemod.planet.GlobeFrame.Axes axes = st.axes();
+        int nr = 72, ns = 180;
+        float[] pos = new float[(nr + 1) * ns * 3], col = new float[(nr + 1) * ns * 4];
+        double[] depth = new double[(nr + 1) * ns];
+        boolean[] ok = new boolean[(nr + 1) * ns];
+        // which face of the rings the camera sees, against the lit one
+        D3 nSky = e1.cross(e2); // the ring normal in the sky frame (sign as e1 x e2)
+        D3 nCan = rpCan[0].cross(rpCan[1]);
+        boolean litSide = Math.signum(-rel.dot(nSky)) == Math.signum(sunCan.dot(nCan)); // camera on the Sun's side
+        double tilt = Math.abs(sunCan.dot(nCan));
+        double sunLight = (litSide ? 0.35 + 0.65 * Math.min(1.0, tilt * 4) : 0.25 + 0.25 * Math.min(1.0, tilt * 4));
+        for (int i = 0; i <= nr; i++) {
+            double rr = ri + (ro - ri) * i / nr;
+            float[] c = com.spacemod.planet.GasGiant.ring(rr);
+            for (int k = 0; k < ns; k++) {
+                double ph = 2 * Math.PI * k / ns, cp = Math.cos(ph), sp = Math.sin(ph);
+                D3 off = e1.scale(cp * rr * R).add(e2.scale(sp * rr * R));
+                D3 p = rel.add(off);
+                double pl = p.length();
+                int idx = i * ns + k;
+                depth[idx] = pl * pl - dist * dist; // < 0: nearer than Saturn's centre
+                if (pl < 1e-3) continue;
+                D3 u = p.scale(1.0 / pl);
+                double[] uc = axes.toClient(new com.spacemod.planet.CubeSphere.V3(u.x(), u.y(), u.z()));
+                pos[idx * 3] = (float) (100.0 * uc[0]);
+                pos[idx * 3 + 1] = (float) (100.0 * uc[1]);
+                pos[idx * 3 + 2] = (float) (100.0 * uc[2]);
+                ok[idx] = true;
+                // Saturn's shadow: the ring point (canonical, from Saturn) with the Sun behind the ball
+                D3 pc = rpCan[0].scale(cp * rr * R).add(rpCan[1].scale(sp * rr * R));
+                double along = pc.dot(sunCan);
+                double shadow = along < 0 && pc.sub(sunCan.scale(along)).length() < R ? 0.08 : 1.0;
+                double l = sunLight * shadow;
+                col[idx * 4] = (float) (c[0] * l);
+                col[idx * 4 + 1] = (float) (c[1] * l);
+                col[idx * 4 + 2] = (float) (c[2] * l);
+                col[idx * 4 + 3] = c[3] * (litSide ? 1.0F : 0.8F);
+            }
+        }
+        boolean opaque = st.space() > 0.5;
+        FogRenderer.setupNoFog();
+        RenderSystem.disableCull();
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        float a = opaque ? 1.0F : clear;
+        if (opaque) RenderSystem.defaultBlendFunc();
+        else additive();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        Matrix4f m = pose.last().pose();
+        BufferBuilder bb = tess.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        int drawn = 0;
+        double cosBall = Math.cos(alphaBall), cosSpan = Math.cos(Math.toRadians(25));
+        for (int i = 0; i < nr; i++) {
+            for (int k = 0; k < ns; k++) {
+                int[] q = quad(i, k, ns);
+                if (!ok[q[0]] || !ok[q[1]] || !ok[q[2]] || !ok[q[3]]) continue;
+                double dep = depth[q[0]] + depth[q[1]] + depth[q[2]] + depth[q[3]];
+                if (far != (dep > 0)) continue;
+                if (col[q[0] * 4 + 3] + col[q[1] * 4 + 3] + col[q[2] * 4 + 3] + col[q[3] * 4 + 3] < 0.01F) continue;
+                // a quad stretched across the sky (the camera close to the ring plane): skip it
+                double span = (pos[q[0] * 3] * pos[q[2] * 3] + pos[q[0] * 3 + 1] * pos[q[2] * 3 + 1] + pos[q[0] * 3 + 2] * pos[q[2] * 3 + 2]) / 1e4;
+                if (span < cosSpan) continue;
+                if (far) { // the far half where the ball covers it is not drawn (the ball may be see-through)
+                    double mx = (pos[q[0] * 3] + pos[q[2] * 3]) / 200.0, my = (pos[q[0] * 3 + 1] + pos[q[2] * 3 + 1]) / 200.0,
+                            mz = (pos[q[0] * 3 + 2] + pos[q[2] * 3 + 2]) / 200.0;
+                    double ml = Math.sqrt(mx * mx + my * my + mz * mz);
+                    if ((mx * d[0] + my * d[1] + mz * d[2]) / ml > cosBall) continue;
+                }
+                for (int c = 0; c < 4; c++) {
+                    int v = q[c];
+                    bb.addVertex(m, pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]).setColor(col[v * 4], col[v * 4 + 1], col[v * 4 + 2], col[v * 4 + 3] * a);
+                }
+                drawn++;
+            }
+        }
+        if (drawn > 0) BufferUploader.drawWithShader(bb.buildOrThrow());
+        else bb.build();
     }
 
     private static Matrix4f m0(PoseStack pose) {

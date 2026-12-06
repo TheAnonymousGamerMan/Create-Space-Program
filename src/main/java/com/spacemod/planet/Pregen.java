@@ -55,15 +55,30 @@ public final class Pregen {
         autoNext(event.getServer());
     }
 
+    /**
+     * The round planets in the order automatic pregeneration takes them: the Sun last (Dec 6: it is
+     * pregenerated too now, since its map is what the Sun shows in the sky and on the map; it is
+     * four times the Overworld's area, so it waits for every planet). Was left out (Nov 30).
+     */
+    public static java.util.List<ServerLevel> autoOrder(MinecraftServer server) {
+        java.util.List<ServerLevel> levels = new java.util.ArrayList<>();
+        for (ServerLevel level : server.getAllLevels()) if (Planets.round(level.dimension()) != null) levels.add(level);
+        levels.sort(java.util.Comparator.comparingInt(l -> Planets.isSun(l.dimension()) ? 1 : 0));
+        return levels;
+    }
+
+    /** How far the planet's automatic pregeneration has got: {chunks done, chunks in all}. */
+    public static int[] progress(ServerLevel level) {
+        Planet planet = Planets.round(level.dimension());
+        if (planet == null) return new int[]{0, 0};
+        return new int[]{Progress.get(level.getServer()).index(key(level, planet)), pregenChunks(Atlas.of(planet.circumference())).length};
+    }
+
     private static void autoNext(MinecraftServer server) {
         if (!com.spacemod.flight.FlightConfig.AUTO_PREGEN.get() || job != null) return;
         Progress p = Progress.get(server);
-        for (ServerLevel level : server.getAllLevels()) {
+        for (ServerLevel level : autoOrder(server)) {
             Planet planet = Planets.round(level.dimension());
-            if (planet == null) continue;
-            // the Sun (Nov 30) is four times the Overworld's area: generated as ships come (AheadGen)
-            // or by hand (/spacemod pregen start in its dimension), not on every start
-            if (Planets.isSun(level.dimension())) continue;
             String key = key(level, planet);
             if (p.stoppedByHand(key)) continue;
             int total = faceChunks(Atlas.of(planet.circumference())).length;

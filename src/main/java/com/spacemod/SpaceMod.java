@@ -65,6 +65,10 @@ public class SpaceMod {
         NeoForge.EVENT_BUS.register(com.spacemod.flight.NodeLockTest.class);
         NeoForge.EVENT_BUS.register(com.spacemod.planet.NetherRules.class);
         NeoForge.EVENT_BUS.register(com.spacemod.planet.NetherTest.class);
+        NeoForge.EVENT_BUS.register(com.spacemod.planet.JupiterTest.class);
+        NeoForge.EVENT_BUS.register(com.spacemod.planet.globe.ReliefTest.class);
+        NeoForge.EVENT_BUS.register(com.spacemod.planet.JovianTest.class);
+        NeoForge.EVENT_BUS.register(com.spacemod.planet.SaturnTest.class);
         NeoForge.EVENT_BUS.register(com.spacemod.space.TimeWarp.class);
         NeoForge.EVENT_BUS.register(com.spacemod.space.WarpTest.class);
         NeoForge.EVENT_BUS.register(com.spacemod.command.HelpCommand.class);

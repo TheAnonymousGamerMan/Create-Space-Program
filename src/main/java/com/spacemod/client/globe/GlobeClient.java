@@ -176,6 +176,7 @@ public final class GlobeClient {
 
     @SuppressWarnings("unchecked")
     private static void accept(GlobeNet.FaceData d) {
+        com.spacemod.client.map.Relief.accept(d); // heights for the maps' relief, any planet (Dec 6)
         if (level == null || planet == null || !planet.dimension().location().toString().equals(d.dimension())
                 || d.circumference() != planet.circumference() || d.face() < 0 || d.face() >= 6) return;
         FaceLevel old = DATA[d.face()];
@@ -366,12 +367,15 @@ public final class GlobeClient {
         int sea = fl.seaLevel;
         int rgb;
         String moonBiome = holder.unwrapKey().filter(k -> k.location().getNamespace().equals(com.spacemod.SpaceMod.MODID)
-                && (k.location().getPath().startsWith("moon") || k.location().getPath().startsWith("mars")
-                        || k.location().getPath().startsWith("sun"))).map(k -> k.location().getPath()).orElse(null);
+                // every one of the mod's own biomes (Dec 6: Jupiter's moons' were left out, so their
+                // globes took plain biome colours)
+                ).map(k -> k.location().getPath()).orElse(null);
         // the Nether (Dec 5): its vanilla biomes, under lava seas
         if (moonBiome == null && com.spacemod.planet.Planets.isNether(planet.dimension()))
             moonBiome = holder.unwrapKey().map(k -> "nether:" + k.location().getPath()).orElse("nether:");
-        if (moonBiome != null && (moonBiome.startsWith("sun") || moonBiome.startsWith("nether:")) && h < sea) {
+        if (moonBiome != null && moonBiome.startsWith("titan") && h < sea) {
+            rgb = scale(0x3A2C1C, 1.0 - 0.45 * Math.min(1.0, (sea - h) / 12.0)); // Titan's dark lakes (Dec 6)
+        } else if (moonBiome != null && (moonBiome.startsWith("sun") || moonBiome.startsWith("nether:")) && h < sea) {
             rgb = moonBiome.startsWith("sun") ? 0xFF7A18 : 0xD8601C; // the lava between the plates (Nov 30); the Nether's lava seas
         } else if (moonBiome != null) {
             // no water: dark maria, bright highlands (the two Moon biomes, as the surface rule paints
@@ -384,6 +388,23 @@ public final class GlobeClient {
                 case "sun_photosphere" -> 0xD8501A;
                 case "sun_spot" -> 0x3C2A22;
                 case "sun_faculae" -> 0xFFD27A;
+                case "io_plains" -> 0xD8BE45;
+                case "io_frost" -> 0xEEEDE0;
+                case "io_patera" -> 0x3A2E26;
+                case "europa_ice" -> 0xE6EAEC;
+                case "europa_lineae" -> 0x8A5A3A;
+                case "europa_chaos" -> 0x9AB8D8;
+                case "ganymede_grooved" -> 0xB4B0AA;
+                case "ganymede_dark" -> 0x6A6460;
+                case "ganymede_polar" -> 0xEEF0F2;
+                case "callisto_dark" -> 0x5A5048;
+                case "callisto_bright" -> 0xD8D8D0;
+                case "titan_dunes" -> 0x6A4A2C;
+                case "titan_highlands" -> 0xC8B48C;
+                case "titan_lakes" -> 0x4A3A28;
+                case "enceladus_plains" -> 0xF2F5F8;
+                case "enceladus_cratered" -> 0xE2E6EA;
+                case "enceladus_stripes" -> 0x7AB0E0;
                 case "nether:crimson_forest" -> 0x8E2222;
                 case "nether:warped_forest" -> 0x1F6F6A;
                 case "nether:soul_sand_valley" -> 0x5C4838;

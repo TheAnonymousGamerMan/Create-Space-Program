@@ -363,6 +363,7 @@ public final class SpaceBubbles {
                 D3 a = f.tidal(new D3(u.entity.getX(), u.entity.getY(), u.entity.getZ()), tu);
                 u.entity.setDeltaMovement(u.entity.getDeltaMovement().add(a.x() * DT / 20, a.y() * DT / 20, a.z() * DT / 20));
             }
+            if (!u.ship() && u.vMC != null) giantPushBack(u, f, tu, now);
         }
 
         // 5. reference body; empty bubbles; keep anchors current
@@ -626,6 +627,40 @@ public final class SpaceBubbles {
                 e.setDeltaMovement(e.getDeltaMovement().add(dv.x() / 20, dv.y() / 20, dv.z() / 20));
                 e.hurtMarked = true;
             }
+        }
+    }
+
+    /**
+     * Jupiter and Saturn for players and things on their own (Dec 6: on EVA you fell right through
+     * Jupiter; only ships were pushed, in Flight.spaceDrag): deep in the clouds the pressure turns
+     * an inward fall round and pushes them back out, as for ships (GasGiant.pushedRadialSpeed).
+     */
+    static void giantPushBack(Unit u, SpaceBubble f, double tu, long now) {
+        Entity e = u.entity;
+        if (e.getVehicle() != null) return; // seated: their ship is pushed
+        SolarSystem.State s = f.fromMC(new D3(e.getX(), e.getY(), e.getZ()), u.vMC, tu);
+        SolarSystem.Body ref = s.ref();
+        if (!com.spacemod.planet.GasGiant.is(ref)) return;
+        D3 r = s.relR(), v = s.relV();
+        double rl = r.length();
+        if (rl < 1e-6) return;
+        double h = rl - ref.radius;
+        D3 up = r.scale(1.0 / rl);
+        double vr = v.dot(up), vr2 = com.spacemod.planet.GasGiant.pushedRadialSpeed(h, vr);
+        if (vr2 == vr) return;
+        // a player's speed is measured from their last move, a tick or two behind the motion sent to
+        // them: push them again only once that has shown up (a few ticks), not on top of it
+        if (e instanceof ServerPlayer && now - BELOW_WARNED.getOrDefault("pushT:" + u.id, -10000L) < 4) return;
+        BELOW_WARNED.put("pushT:" + u.id, now);
+        D3 dvMC = SpaceBubble.mirror(up.scale(vr2 - vr)); // canonical -> Minecraft (m/s)
+        e.setDeltaMovement(e.getDeltaMovement().add(dvMC.x() / 20, dvMC.y() / 20, dvMC.z() / 20));
+        e.hurtMarked = true; // players: the server sends them the new motion
+        u.vMC = u.vMC.add(dvMC);
+        if (e instanceof ServerPlayer sp && now - BELOW_WARNED.getOrDefault("push:" + u.id, -10000L) > 60) {
+            BELOW_WARNED.put("push:" + u.id, now);
+            sp.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                    String.format("%s's crushing pressure pushes you back out (%.0f m above the cloud tops)", ref.name, h)), true);
+            event(String.format("%s pushed back out of %s at %.0f m above the cloud tops (radial %.2f -> %.2f m/s)", describe(u), ref.name, h, vr, vr2));
         }
     }
 

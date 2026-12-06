@@ -122,6 +122,18 @@ public final class SunTest {
                     HandOff.hUp(b), HandOff.hDown(b), k, vc, dp));
             if (HandOff.hDown(b) <= Flight.atmosphereTop(level) - level.getSeaLevel()) problems.add("the hand-off is below the Sun's \"atmosphere\" top");
         }
+        // ---- pregeneration (Dec 6): the Sun is pregenerated automatically too, after every planet
+        if (com.spacemod.flight.FlightConfig.AUTO_PREGEN.get()) {
+            var order = Pregen.autoOrder(src.getServer());
+            if (order.isEmpty() || !Planets.isSun(order.get(order.size() - 1).dimension()))
+                problems.add("the Sun isn't in the automatic pregeneration (or isn't last)");
+        }
+        if (level != null) {
+            int[] pg = Pregen.progress(level);
+            lines.add(String.format("Pregeneration: %d of %d chunks (%.0f%%)%s", pg[0], pg[1], pg[1] > 0 ? 100.0 * pg[0] / pg[1] : 0,
+                    com.spacemod.flight.FlightConfig.AUTO_PREGEN.get() ? "; automatic, after the planets" : "; automatic pregeneration is off in the config"));
+        }
+
         // ---- planning from round the Sun (Dec 5): a low orbit there, as you have it in the Sun's dimension
         for (SolarSystem.Body tg : new SolarSystem.Body[]{s.mars, s.overworld}) {
             double r1 = b.radius + HandOff.hUp(b) + 100, t0 = src.getServer().overworld().getGameTime() / 20.0;

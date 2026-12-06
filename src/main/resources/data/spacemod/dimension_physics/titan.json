@@ -1,0 +1,16 @@
+{
+  "dimension": "spacemod:titan",
+  "priority": 1000,
+  "base_gravity": [
+    0.0,
+    -1.51,
+    0.0
+  ],
+  "base_pressure": 1.5,
+  "universal_drag": 0.0,
+  "magnetic_north": [
+    0.0,
+    0.0,
+    0.0
+  ]
+}

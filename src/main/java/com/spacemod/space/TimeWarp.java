@@ -9,6 +9,7 @@ import com.spacemod.flight.Flight;
 import com.spacemod.orbit.Celestial;
 import com.spacemod.orbit.D3;
 import com.spacemod.orbit.Kepler;
+import com.spacemod.orbit.Onward;
 import com.spacemod.orbit.Orbit;
 import com.spacemod.orbit.SolarSystem;
 import com.spacemod.orbit.TransferPlanner;
@@ -154,7 +155,7 @@ public final class TimeWarp {
         for (UUID id : b.ships) if (!bodies.contains(id)) return "an unloaded ship shares your bubble";
         double tb = b.time(Flight.time(level, 0));
         SolarSystem.State a = b.frame.anchorAt(tb);
-        if (HandOff.dimensionOf(a.ref()) != null) {
+        if (HandOff.dimensionOf(a.ref()) != null || com.spacemod.planet.GasGiant.is(a.ref())) { // Jupiter too (Dec 6): over its air
             double h = a.relR().length() - a.ref().radius;
             if (h < floorAlt(a.ref()) + 5) return String.format("too low over %s (%.0f m; warp from %.0f m up)", a.ref().name, h, floorAlt(a.ref()) + 5);
         }
@@ -226,7 +227,7 @@ public final class TimeWarp {
             }
             SolarSystem.State a = b.frame.anchorAt(tb);
             // coming down towards the hand-off height
-            if (HandOff.dimensionOf(a.ref()) != null) {
+            if (HandOff.dimensionOf(a.ref()) != null || com.spacemod.planet.GasGiant.is(a.ref())) {
                 double floor = a.ref().radius + floorAlt(a.ref());
                 double dt = timeDownTo(a, floor);
                 if (Double.isFinite(dt) && dt < h) { h = Math.max(0, dt); reason = String.format("coming down to %.0f m over %s", floor - a.ref().radius, a.ref().name); }
@@ -308,8 +309,43 @@ public final class TimeWarp {
 
     // ------------------------------------------------------------------ planning (TransferPlanner)
 
-    private record PlanJob(ServerPlayer player, UUID ship, CompletableFuture<TransferPlanner.Plan> job, String target) {}
+    /** onward: the body asked for when this plan goes to a first stop before it (Dec 6), else null. */
+    private record PlanJob(ServerPlayer player, UUID ship, CompletableFuture<TransferPlanner.Plan> job, String target,
+                           @Nullable String onward, double onwardAim) {}
     private static final List<PlanJob> PLANS = new ArrayList<>();
+
+    /**
+     * A plan that goes on past its first stop (Dec 6, "all in one": Mars -> Io goes to Jupiter, is
+     * caught there by a capture node set at periapsis, then plans on to Io by itself). Per player.
+     * stage 0: on the way to the first stop; 1: choosing the capture; 2: capture node set.
+     */
+    static final class OnwardLeg {
+        final UUID ship;
+        final String via, target;
+        final double aim;
+        int stage;
+        @Nullable CompletableFuture<Onward.Choice> choice;
+        OnwardLeg(UUID ship, String via, String target, double aim) { this.ship = ship; this.via = via; this.target = target; this.aim = aim; }
+    }
+    static final java.util.Map<UUID, OnwardLeg> ONWARD = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The body the player's craft goes round now (the space bubble's body, or the dimension's). */
+    @Nullable
+    static SolarSystem.Body homeOf(ServerPlayer p, Craft c, SolarSystem sys) {
+        return SpaceBubbles.isSpace(p.serverLevel()) ? sys.byName(c.spaceRef) : Celestial.bodyOf(p.serverLevel().dimension());
+    }
+
+    /**
+     * Where a plan from home to the asked body goes first (Dec 6): the asked body itself, or, for a
+     * moon of a planet next to home (Mars -> Io), that planet (Jupiter): the planner goes from a
+     * planet to its neighbour or its own moons.
+     */
+    public static SolarSystem.Body firstStop(SolarSystem.Body home, SolarSystem.Body asked) {
+        SolarSystem.Body p = asked.parent;
+        // (from round the Sun too: Sun -> Io goes to Jupiter first)
+        if (p != null && p != home && p != home.parent && p.parent != null && (p.parent == home.parent || p.parent == home)) return p;
+        return asked;
+    }
 
     /** Plans a transfer to a body for the player's craft (in the background), then sets the node. */
     public static String plan(ServerPlayer p, String targetName, double aimAlt) {
@@ -318,22 +354,33 @@ public final class TimeWarp {
         Craft c = Flight.craft(ship);
         if (c == null || c.latest == null) return "Your ship has no orbit yet (it needs a Flight Computer, and a moment).";
         SolarSystem sys = Celestial.system();
-        SolarSystem.Body target = sys.byName(targetName);
-        if (target == null || target == sys.sun) return "Unknown destination: " + targetName + " (moon, mars, nether, overworld).";
-        SolarSystem.Body home = SpaceBubbles.isSpace(p.serverLevel()) ? sys.byName(c.spaceRef) : Celestial.bodyOf(p.serverLevel().dimension());
+        SolarSystem.Body asked = sys.byName(targetName);
+        if (asked == null || asked == sys.sun) return "Unknown destination: " + targetName + " (moon, mars, nether, jupiter, io, europa, ganymede, callisto, saturn, titan, enceladus, overworld).";
+        SolarSystem.Body home = homeOf(p, c, sys);
         if (home == null) return "Where are you? (no reference body)";
+        for (PlanJob j : PLANS) if (j.player() == p) return "Already planning...";
+        ONWARD.remove(p.getUUID()); // a new plan replaces one that was going on past its first stop
+        // a moon of another planet (Mars -> Io, Dec 6): first to that planet, then plan again from round it
+        final SolarSystem.Body target = firstStop(home, asked);
+        String via = target == asked ? "" : String.format(" First stop: %s (%s goes round it); there a capture node is set at periapsis, and after it the plan goes on to %s by itself.",
+                target.name, asked.name, asked.name);
         // from the Sun's own dimension too (Dec 5): its gravity is the same as in space now, so the
         // ship's state there is already an orbit round the Sun (it was refused while speeds were scaled)
         if (home == sys.sun && target.parent != sys.sun)
-            return "From round the Sun, plan to a planet (mars, nether, overworld); the " + target.name + " comes after the " + target.parent.name + ".";
+            return "From round the Sun, plan to a planet (mars, nether, jupiter, overworld); the " + target.name + " comes after the " + target.parent.name + ".";
         double t = c.latestTime;
         D3 r = c.latest.r(), v = c.latest.v();
-        double aim = Double.isFinite(aimAlt) ? aimAlt : HandOff.dimensionOf(target) != null ? HandOff.hUp(target) + 100 : 300;
-        for (PlanJob j : PLANS) if (j.player() == p) return "Already planning...";
+        // the periapsis asked for is for the body asked for; a first stop gets its usual one
+        double aim = Double.isFinite(aimAlt) && target == asked ? aimAlt : defaultAim(target);
         CompletableFuture<TransferPlanner.Plan> job = CompletableFuture.supplyAsync(() -> TransferPlanner.plan(sys, home, target, t, r, v, aim),
                 cmd -> { Thread th = new Thread(cmd, "spacemod transfer planner"); th.setDaemon(true); th.start(); });
-        PLANS.add(new PlanJob(p, ship.getUniqueId(), job, target.name));
-        return String.format("Planning %s -> %s (periapsis %.0f m above %s)...", home.name, target.name, aim, target.name);
+        PLANS.add(new PlanJob(p, ship.getUniqueId(), job, target.name, target == asked ? null : asked.name,
+                Double.isFinite(aimAlt) ? aimAlt : defaultAim(asked)));
+        return String.format("Planning %s -> %s (periapsis %.0f m above %s)...%s", home.name, target.name, aim, target.name, via);
+    }
+
+    static double defaultAim(SolarSystem.Body b) {
+        return HandOff.dimensionOf(b) != null || com.spacemod.planet.GasGiant.is(b) ? HandOff.hUp(b) + 100 : 300;
     }
 
     /** Last plans (for /spacemod test transfer): player -> plan. */
@@ -341,6 +388,7 @@ public final class TimeWarp {
 
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
+        if (!ONWARD.isEmpty() && event.getServer().getTickCount() % 10 == 0) onwardTick(event.getServer());
         if (PLANS.isEmpty()) return;
         for (PlanJob j : new ArrayList<>(PLANS)) {
             if (!j.job().isDone()) continue;
@@ -367,9 +415,88 @@ public final class TimeWarp {
             String msg = (plan.ok() ? "Plan to " + j.target() + ": " : "Plan to " + j.target() + " failed, your node is unchanged: ") + plan.note()
                     + (set ? String.format(" Node set in %s%s.", duration(wait),
                     SpaceBubbles.isSpace(j.player().serverLevel()) ? " — warp to it with the > key or /spacemod warp to node" : "") : "");
+            if (set && j.onward() != null) {
+                ONWARD.put(j.player().getUUID(), new OnwardLeg(j.ship(), j.target(), j.onward(), j.onwardAim()));
+                msg += " Then on to " + j.onward() + " from round " + j.target() + ".";
+            }
             j.player().displayClientMessage(Component.literal(msg), false);
             SpaceMod.LOGGER.info("[plan] {}: {} ({} evaluations)", j.player().getScoreboardName(), msg, plan.evaluations());
         }
+    }
+
+    /**
+     * Plans that go on past their first stop: once round it with no node waiting, a capture node at
+     * periapsis (Onward.choose, in the background); once that is done and the orbit closed, the plan on.
+     */
+    static void onwardTick(net.minecraft.server.MinecraftServer server) {
+        SolarSystem sys = Celestial.system();
+        for (var e : new ArrayList<>(ONWARD.entrySet())) {
+            OnwardLeg leg = e.getValue();
+            ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
+            ServerSubLevel ship = p == null ? null : Flight.shipOf(p);
+            if (ship == null || !ship.getUniqueId().equals(leg.ship)) continue; // off the ship for now: keep it
+            Craft c = Flight.craft(ship);
+            if (c == null || c.latest == null) continue;
+            SolarSystem.Body home = homeOf(p, c, sys), via = sys.byName(leg.via), target = sys.byName(leg.target);
+            if (via == null || target == null) { ONWARD.remove(e.getKey()); continue; }
+            if (home != via) {
+                if (leg.stage > 0) { // left the first stop again (escaped, or the map moved on)
+                    ONWARD.remove(e.getKey());
+                    p.displayClientMessage(Component.literal("Left " + via.name + " before the plan on to " + target.name + "; plan again from where you are."), false);
+                }
+                continue;
+            }
+            double mu = Flight.muFor(p.serverLevel(), ship);
+            if (!Double.isFinite(mu)) continue;
+            double t = c.latestTime;
+            D3 r = c.latest.r(), v = c.latest.v();
+            Orbit o = Orbit.of(mu, r, v);
+            boolean caught = o.closed() && o.ra <= 0.8 * via.soi;
+            switch (leg.stage) {
+                case 0 -> {
+                    if (c.nodeActive) continue; // a node of the player's own (a correction) first
+                    if (caught) { onwardPlan(p, e.getKey(), leg, via, target); continue; }
+                    leg.stage = 1;
+                    leg.choice = CompletableFuture.supplyAsync(() -> Onward.choose(sys, via, target, t, r, v, leg.aim),
+                            cmd -> { Thread th = new Thread(cmd, "spacemod capture planner"); th.setDaemon(true); th.start(); });
+                }
+                case 1 -> {
+                    if (leg.choice == null || !leg.choice.isDone()) continue;
+                    Onward.Choice ch;
+                    try { ch = leg.choice.get(); } catch (Exception ex) { ch = null; SpaceMod.LOGGER.error("[plan] capture failed", ex); }
+                    double tp = ch == null ? Double.NaN : ch.burn().dt() == 0 ? 1.0 : o.timeToPeriapsis();
+                    if (ch == null || !Double.isFinite(ch.burn().dt()) || !Double.isFinite(tp)) {
+                        ONWARD.remove(e.getKey());
+                        if (caught) onwardPlan(p, e.getKey(), leg, via, target);
+                        else p.displayClientMessage(Component.literal("Past periapsis round " + via.name + " without a capture: plan to " + target.name + " again once you're in orbit."), false);
+                        continue;
+                    }
+                    // the choice was worked out from a state a moment ago: the burn's time is the same periapsis
+                    double nodeT = c.latestTime + Math.max(1.0, tp);
+                    Flight.setNode(mu, c, true, nodeT, ch.burn().pro(), 0, 0);
+                    leg.stage = 2;
+                    String msg = String.format("Round %s: capture node set at periapsis in %s, %.1f m/s retrograde, into %s. After it the plan goes on to %s.",
+                            via.name, duration(nodeT - c.latestTime), -ch.burn().pro(),
+                            ch.toNext() ? "an orbit reaching out to " + target.name + "'s" : "a circular orbit", target.name);
+                    p.displayClientMessage(Component.literal(msg), false);
+                    SpaceMod.LOGGER.info("[plan] {}: {}", p.getScoreboardName(), msg);
+                }
+                default -> {
+                    if (c.nodeActive) continue;
+                    if (caught) onwardPlan(p, e.getKey(), leg, via, target);
+                    else {
+                        ONWARD.remove(e.getKey());
+                        p.displayClientMessage(Component.literal("The capture node is gone and you're not in orbit round " + via.name + "; plan to " + target.name + " again once you are."), false);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void onwardPlan(ServerPlayer p, UUID id, OnwardLeg leg, SolarSystem.Body via, SolarSystem.Body target) {
+        ONWARD.remove(id);
+        String msg = plan(p, target.name, leg.aim);
+        p.displayClientMessage(Component.literal("In orbit round " + via.name + ": " + msg), false);
     }
 
     // ------------------------------------------------------------------ commands and packets
@@ -390,7 +517,7 @@ public final class TimeWarp {
                                 .executes(c -> say(c, request(c.getSource().getPlayerOrException(), snap(DoubleArgumentType.getDouble(c, "rate")), "", 0)))))
                 .then(Commands.literal("plan")
                         .then(Commands.argument("body", StringArgumentType.word())
-                                .suggests((c, b) -> { b.suggest("mars"); b.suggest("nether"); b.suggest("moon"); b.suggest("overworld"); return b.buildFuture(); })
+                                .suggests((c, b) -> { b.suggest("mars"); b.suggest("jupiter"); b.suggest("io"); b.suggest("europa"); b.suggest("ganymede"); b.suggest("callisto"); b.suggest("saturn"); b.suggest("titan"); b.suggest("enceladus"); b.suggest("nether"); b.suggest("moon"); b.suggest("overworld"); return b.buildFuture(); })
                                 .executes(c -> say(c, plan(c.getSource().getPlayerOrException(), StringArgumentType.getString(c, "body"), Double.NaN)))
                                 .then(Commands.argument("periapsis", DoubleArgumentType.doubleArg(0, 1e6))
                                         .executes(c -> say(c, plan(c.getSource().getPlayerOrException(), StringArgumentType.getString(c, "body"),

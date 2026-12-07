@@ -77,6 +77,13 @@ public final class HandOff {
     }
 
     private static final Map<UUID, Transfer> TRANSFERS = new java.util.HashMap<>();
+
+    /** The bubble slots kept for ships being prepared to come up into space (SpaceBubbles.freeSlot skips them). */
+    public static List<D3> reservedSlots() {
+        List<D3> out = new java.util.ArrayList<>();
+        for (Transfer tr : TRANSFERS.values()) if (tr.toSpace && tr.slot != null) out.add(tr.slot);
+        return out;
+    }
     private static final Map<Integer, Transfer> BY_ID = new java.util.HashMap<>();
     private static int nextId = 1;
     /** Seconds ahead of the crossing that preparing starts. */

@@ -475,9 +475,20 @@ public final class SpaceBubbles {
             u.vMC = new D3(v.x, v.y, v.z);
             out.add(u);
         }
-        for (Unit u : out) {
+        for (java.util.Iterator<Unit> it = out.iterator(); it.hasNext(); ) {
+            Unit u = it.next();
             D3 c = u.lo.add(u.hi).scale(0.5);
             u.bubble = bubbleAt(data, c);
+            // a dropped item near no bubble (left behind when its bubble emptied: items don't keep a
+            // bubble) isn't given a new one in a parking orbit round the Overworld. Dec 6: one at the
+            // slot kept for a ship coming up from the Nether got a bubble there, and the ship was
+            // put into it on arrival, round the Overworld instead of the Nether
+            if (u.bubble == null && u.entity instanceof ItemEntity) {
+                event(String.format("removed a stray %s at %.0f %.0f %.0f (in no bubble)", describe(u), c.x(), c.y(), c.z()));
+                u.entity.discard();
+                it.remove();
+                continue;
+            }
             if (u.bubble == null) u.bubble = adopt(level, data, u, c, t);
             join(u.bubble, u);
             for (BubbleData.Bubble other : data.bubbles.values()) if (other != u.bubble) leave(other, u); // moved by a command etc.
@@ -726,6 +737,10 @@ public final class SpaceBubbles {
                 boolean free = true;
                 for (BubbleData.Bubble b : data.bubbles.values()) {
                     if (Math.abs(b.frame.slot.x() - s.x()) < SLOT_GRID / 2 && Math.abs(b.frame.slot.z() - s.z()) < SLOT_GRID / 2) { free = false; break; }
+                }
+                // nor a slot kept for a ship on its way up (Dec 6: taken in the 3 s before it came)
+                if (free) for (D3 r : HandOff.reservedSlots()) {
+                    if (Math.abs(r.x() - s.x()) < SLOT_GRID / 2 && Math.abs(r.z() - s.z()) < SLOT_GRID / 2) { free = false; break; }
                 }
                 if (free) for (BubbleData.ShipState st : data.shipStates.values()) {
                     if (st.p() != null && Math.abs(st.p().x() - s.x()) < REGION && Math.abs(st.p().z() - s.z()) < REGION) { free = false; break; }

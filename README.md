@@ -27,7 +27,8 @@ Build a jar with `gradlew.bat build` → `build/libs/spacemod-0.1.0.jar`.
 ## How planets work
 Each planet is three pieces:
 - `data/spacemod/dimension_type/<planet>.json` + `dimension/<planet>.json`: the world itself
-  (Moon is currently a flat grey world with an End-style black sky, always night).
+  (every planet and moon is now a round cube-sphere world with its own terrain; see
+  "Solar system and spaceflight" below).
 - `data/spacemod/dimension_physics/<planet>.json`: **Sable** gravity/air for ships.
   Overworld default is `-11` m/s²; Moon uses `-1.8` with `base_pressure: 0` (vacuum,
   so balloons/propellers shouldn't lift).
@@ -711,6 +712,67 @@ inclination left). Our orbits are short (minutes), so even modest burns span man
 includes atmospheric drag if burning low; no auto-throttle or auto-cutoff; mass is constant (no
 fuel); one node only.
 
+## Solar system and spaceflight (Nov 28 – Dec 6)
+Everything below runs on patched conics: each body has a circular orbit, a sphere of influence
+(SOI = a·(m/M)^0.4, checked for overlaps) and a gravity GM = g·R². Sizes scale with the world size
+chosen at creation (the numbers below are for the 4096 test world unless noted). `/spacemod help`
+lists every command; each feature has a `/spacemod test ...` that reports PASSED or the problems.
+
+### Bodies
+| Body | Goes round | World | Gravity | Notes |
+|---|---|---|---|---|
+| Sun | — | `spacemod:sun` (landable surface) | lighter than real, so in space and on the surface agree | round disc in every sky, glowing ball on the map; pregenerated last |
+| Nether (Venus's place) | Sun, 0.33 × the Overworld's distance | `minecraft:the_nether`, round, open sky | 1 g | Overworld-like air, no portals (`planet/NetherRules`) |
+| Overworld | Sun | round Overworld | 11 m/s² | weather simulation, local day/night |
+| Moon | Overworld | `spacemod:moon` | 1.8 m/s² | airless, tidally locked |
+| Mars | Sun, 2 × | `spacemod:mars` | 4.2 m/s² | thin air, no water weather |
+| Jupiter | Sun, 5 × | none (orbit only) | 2.5 R_e, 0.1 of the Sun's mass | banded texture; thick air for aerobraking; below 60 m the pressure pushes ships and EVA players back out |
+| Io, Europa, Ganymede, Callisto | Jupiter | `spacemod:io` etc., half the Overworld's size | real values (1.2–1.8 m/s²) | airless, tidally locked; paterae, lineae, grooves, craters |
+| Saturn | Sun, 10 × | none (orbit only) | 0.85 of Jupiter's size, 0.3 of its mass | axis tilted 26.7°; rings drawn in the sky and on the map (look only) |
+| Titan | Saturn | `spacemod:titan`, half size | 1.51 m/s² | thick orange air (2.5 × the Overworld's), dunes, highlands, dark lakes; orbit tipped 15° so the rings show |
+| Enceladus | Saturn | `spacemod:enceladus`, quarter size | 0.6 m/s² | airless ice, tiger stripes with geysers |
+
+Data per moon/planet: `dimension`, `dimension_type`, `dimension_physics` (Sable gravity/pressure),
+`worldgen/noise_settings` (with the `spacemod:planet` density wrapper and the body's
+`<name>_height` / `<name>_climate` density functions) and its biomes. Terrain is pure sphere
+functions in `worldgen/` (`MoonTerrain`, `NetherTerrain`, `JovianTerrain`, `SaturnTerrain`, ...).
+Round worlds are pregenerated in the background (`planet/Pregen`).
+
+### Getting between them
+- **Hand-off:** climbing past the hand-off height (600 m; 300 m on airless moons) moves the ship
+  into the shared `spacemod:space` dimension, into a free-falling "bubble" frame; coming down
+  through it moves it back (`space/HandOff`, `space/SpaceBubbles`). Ships, players on EVA and
+  items keep their exact motion.
+- **Time warp** (`[` `]` `\`, or `/spacemod warp`): your ship's own clock, in space only; it stops
+  at maneuver nodes, SOI changes and on the way down to a hand-off.
+- **Planner** (`/spacemod plan <body>` or the map's Plan buttons): sets a maneuver node for a
+  transfer, with the arrival periapsis you ask for. Works from planets, moons and from round the Sun.
+- **All in one:** planning to another planet's moon (Mars → Io, Overworld → Titan) goes to that
+  planet first; once round it, a capture node is set at periapsis by itself, and after the burn the
+  plan goes on to the moon (`orbit/Onward`, `TimeWarp.onwardTick`).
+- **Auto burn** (B, or the map button) flies a node; nodes far ahead stay put on the orbit while it is
+  re-measured (`orbit/NodeLock`).
+
+### Map and sky
+- **Orbit map** (`client/map/WorldMapScreen`): follows the body whose SOI you're in (the Sun between
+  planets), zooms out to the whole system, shows the planets with relief shading from the real
+  terrain (`client/map/Relief`), Jupiter's and Saturn's textures and Saturn's rings.
+- **Sky** (`client/sky/LocalSkyRenderer`): the true-size Sun, the other bodies, the gas giants with
+  exact geometry (and the rings with their shadows), and air that fades to black as you climb.
+  Titan's haze lets space show through. In space round Jupiter or Saturn the view is built round
+  the giant's nearest own moon, and moons behind the giant are hidden.
+
+### Tests added in this period
+`test mars`, `test sunsurface`, `test sunview`, `test nether`, `test jupiter`, `test jovian`,
+`test saturn`, `test transfer`, `test warp`, `test nodelock`, `test autoburn`, `test relief`,
+`test drag`, `test thruster` (and the `test weather ...` family). Project notes for each feature
+are in the claude.ai project ("spacemod ksp style planets").
+
+### Known issues (Dec 6)
+- The Nether and Titan sky don't turn black when flying high on foot as the Overworld's does;
+  under investigation (`/spacemod sky` output from up high would help).
+- A moon only partly behind Jupiter or Saturn is still drawn whole.
+
 ## Deferred work (recorded Nov 27)
 - **Local server day/night.** The client sky and globe follow the local sun (Celestial / SkyMath),
   but gameplay still uses the global clock in places. Before changing any of them, inspect each
@@ -723,7 +785,7 @@ fuel); one node only.
   lights, moon on the globe, better water underlay blending, marker icons as textures.
 
 ## Ideas / next steps
-- Real moon terrain (noise settings, craters) instead of flat
-- Orbit/space dimension with zero gravity, travel by reaching a height limit
+- ~~Real moon terrain (noise settings, craters) instead of flat~~ (done)
+- ~~Orbit/space dimension with zero gravity, travel by reaching a height limit~~ (done: `spacemod:space`, hand-off)
 - Rocket engine blocks (look at Create Propulsion: Simulated for thruster examples)
-- More bodies: Minmus-style tiny moon, Duna-style red planet with thin air
+- More bodies: Minmus-style tiny moon (Mars, the Nether, Jupiter, Saturn and their moons are done)

@@ -57,18 +57,21 @@ public final class LocalSkyRenderer {
                                  boolean foggy, Runnable fogSetup) {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
-        if (level == null || level.effects().skyType() != DimensionSpecialEffects.SkyType.NORMAL) return false;
+        if (level == null) return false;
+        String fx = level.effects().getClass().getName().replace("net.minecraft.client.renderer.", "") + " " + level.effects().skyType()
+                + ", type effects " + level.dimensionType().effectsLocation();
+        if (level.effects().skyType() != DimensionSpecialEffects.SkyType.NORMAL) { lastNote = "vanilla (" + fx + ")"; return false; }
         LocalSky.State st = LocalSky.get(pt);
         // in space, never vanilla's sky (blue, for a NORMAL sky type): black until the bubble is known
         if (st == null) return level.dimension().location().equals(com.spacemod.SpaceMod.id("space"));
         LevelRendererAccessor acc = (LevelRendererAccessor) renderer;
         VertexBuffer skyBuffer = acc.spacemod$skyBuffer(), starBuffer = acc.spacemod$starBuffer(), darkBuffer = acc.spacemod$darkBuffer();
-        if (skyBuffer == null || starBuffer == null || darkBuffer == null) return false;
+        if (skyBuffer == null || starBuffer == null || darkBuffer == null) { lastNote = "vanilla (no sky buffers)"; return false; }
 
         fogSetup.run();
-        if (foggy) return true;
+        if (foggy) { lastNote = "fog only (foggy here, " + fx + ")"; return true; }
         FogType fluid = camera.getFluidInCamera();
-        if (fluid == FogType.POWDER_SNOW || fluid == FogType.LAVA || blinded(camera)) return true;
+        if (fluid == FogType.POWDER_SNOW || fluid == FogType.LAVA || blinded(camera)) { lastNote = "none (in " + fluid + " or blinded)"; return true; }
 
         PoseStack pose = new PoseStack();
         pose.mulPose(frustum);
@@ -109,6 +112,29 @@ public final class LocalSkyRenderer {
         RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE,
                 GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
         float clear = 1.0F - level.getRainLevel(pt) * dim; // rain hides them only inside the atmosphere
+        // stars first (Dec 6: high over the Nether by day, space 98%, there were none; drawn after the
+        // Sun's ball they were lost, by night they showed): fixed in space (the planet's inertial
+        // frame), so they turn with the planet; the Sun and the planets are drawn over them
+        float stars = Math.max(level.getStarBrightness(pt) * clear, (float) st.space());
+        if (stars > 0.0F) {
+            RenderSystem.enableBlend();
+            RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE,
+                    GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
+            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+            FogRenderer.setupNoFog();
+            RenderSystem.disableCull();
+            pose.pushPose();
+            pose.last().pose().mul(new Matrix4f(starRotation(st)));
+            // our own star field (Dec 6: none over the Nether, space 100% at night, while the
+            // Overworld's showed; vanilla's star buffer is shared and something left it unusable
+            // there): the same 1500 stars as vanilla's, drawn like the rings (position + colour)
+            drawStarField(tess, pose.last().pose(), stars);
+            pose.popPose();
+            RenderSystem.enableCull();
+            fogSetup.run();
+            logStars(level, stars, starBuffer);
+        }
+        lastNote = String.format("drawn here (%s), stars %.2f", fx, stars);
         RenderSystem.setShader(GameRenderer::getPositionTexShader);
         // sun: shown while above the true horizon (it can be below horizontal when high up)
         // not over the Sun itself (Nov 30): there it is the ground, or the globe below
@@ -119,19 +145,6 @@ public final class LocalSkyRenderer {
             // true size and place, showing its own surface map (was vanilla's square sprite on the ground)
             drawTrueSun(tess, pose, sun, st, clear);
             RenderSystem.setShader(GameRenderer::getPositionTexShader);
-            fogSetup.run();
-        }
-        // stars: fixed in space (the planet's inertial frame), so they turn with the planet
-        float stars = Math.max(level.getStarBrightness(pt) * clear, (float) st.space());
-        if (stars > 0.0F) {
-            RenderSystem.setShaderColor(stars, stars, stars, stars);
-            FogRenderer.setupNoFog();
-            pose.pushPose();
-            pose.last().pose().mul(new Matrix4f(starRotation(st)));
-            starBuffer.bind();
-            starBuffer.drawWithShader(pose.last().pose(), projection, GameRenderer.getPositionShader());
-            VertexBuffer.unbind();
-            pose.popPose();
             fogSetup.run();
         }
         // the other planet (the Moon, or the Overworld from the Moon): a lit sphere of its true size
@@ -576,7 +589,7 @@ public final class LocalSkyRenderer {
         // too small to see: nothing (the ball's bright point is enough)
         if (Math.asin(Math.min(1.0, ro * R / dist)) < Math.toRadians(0.05)) return;
         com.spacemod.planet.GlobeFrame.Axes axes = st.axes();
-        int nr = 72, ns = 180;
+        int nr = 72, ns = 360;
         float[] pos = new float[(nr + 1) * ns * 3], col = new float[(nr + 1) * ns * 4];
         double[] depth = new double[(nr + 1) * ns];
         boolean[] ok = new boolean[(nr + 1) * ns];
@@ -606,7 +619,7 @@ public final class LocalSkyRenderer {
                 // Saturn's shadow: the ring point (canonical, from Saturn) with the Sun behind the ball
                 D3 pc = rpCan[0].scale(cp * rr * R).add(rpCan[1].scale(sp * rr * R));
                 double along = pc.dot(sunCan);
-                double shadow = along < 0 && pc.sub(sunCan.scale(along)).length() < R ? 0.08 : 1.0;
+                double shadow = along < 0 ? 0.08 + 0.92 * com.spacemod.client.map.WorldMapScreen.softEdge((pc.sub(sunCan.scale(along)).length() - R) / (0.12 * R)) : 1.0;
                 double l = sunLight * shadow;
                 col[idx * 4] = (float) (c[0] * l);
                 col[idx * 4 + 1] = (float) (c[1] * l);
@@ -701,6 +714,71 @@ public final class LocalSkyRenderer {
      * flat world is mirrored onto the sphere, so one axis of the (random) field is flipped to keep
      * the transform a rotation.
      */
+    /** Vanilla's star positions (its seed and rules), unit-free directions times 100, and sizes. */
+    private static float[] starField;
+
+    private static float[] starField() {
+        if (starField != null) return starField;
+        net.minecraft.util.RandomSource rnd = net.minecraft.util.RandomSource.create(10842L);
+        java.util.List<float[]> quads = new java.util.ArrayList<>();
+        for (int j = 0; j < 1500; j++) {
+            float x = rnd.nextFloat() * 2.0F - 1.0F, y = rnd.nextFloat() * 2.0F - 1.0F, z = rnd.nextFloat() * 2.0F - 1.0F;
+            float size = 0.15F + rnd.nextFloat() * 0.1F;
+            float l2 = x * x + y * y + z * z;
+            if (l2 <= 0.010000001F || l2 >= 1.0F) continue;
+            org.joml.Vector3f c = new org.joml.Vector3f(x, y, z).normalize(100.0F);
+            float spin = (float) (rnd.nextDouble() * Math.PI * 2.0);
+            Quaternionf q = new Quaternionf().rotateTo(new org.joml.Vector3f(0.0F, 0.0F, -1.0F), c).rotateZ(spin);
+            float[] quad = new float[12];
+            float[][] corners = {{size, -size}, {size, size}, {-size, size}, {-size, -size}};
+            for (int k = 0; k < 4; k++) {
+                org.joml.Vector3f v = new org.joml.Vector3f(corners[k][0], corners[k][1], 0.0F).rotate(q).add(c);
+                quad[k * 3] = v.x;
+                quad[k * 3 + 1] = v.y;
+                quad[k * 3 + 2] = v.z;
+            }
+            quads.add(quad);
+        }
+        float[] out = new float[quads.size() * 12];
+        for (int i = 0; i < quads.size(); i++) System.arraycopy(quads.get(i), 0, out, i * 12, 12);
+        starField = out;
+        return out;
+    }
+
+    private static void drawStarField(Tesselator tess, Matrix4f m, float brightness) {
+        float[] f = starField();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        BufferBuilder bb = tess.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        for (int i = 0; i < f.length; i += 3) bb.addVertex(m, f[i], f[i + 1], f[i + 2]).setColor(brightness, brightness, brightness, brightness);
+        BufferUploader.drawWithShader(bb.buildOrThrow());
+    }
+
+    private static long lastStarLog;
+    private static String lastStarDim = "";
+    /** How the sky was last drawn, for /spacemod sky (Dec 6: stars missing over the Nether). */
+    public static volatile String lastNote = "not drawn yet";
+
+    /** Once a minute while stars should show: what was drawn, and the GL state around it. */
+    private static void logStars(ClientLevel level, float stars, VertexBuffer vanilla) {
+        long now = System.currentTimeMillis();
+        String d = level.dimension().location().toString();
+        if ((now - lastStarLog < 60_000 && d.equals(lastStarDim)) || stars < 0.3F) return;
+        lastStarLog = now;
+        lastStarDim = d;
+        com.spacemod.SpaceMod.LOGGER.info("[sky] stars {} in {} ({} quads of our own); vanilla star buffer format {}; blend {}, depth test {}, depth func {}, colour mask {}",
+                String.format("%.2f", stars), level.dimension().location(), starField().length / 12, vanilla.getFormat(),
+                org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_BLEND), org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_DEPTH_TEST),
+                org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_DEPTH_FUNC), colourMask());
+    }
+
+    private static String colourMask() {
+        try (org.lwjgl.system.MemoryStack stack = org.lwjgl.system.MemoryStack.stackPush()) {
+            java.nio.ByteBuffer b = stack.malloc(4);
+            org.lwjgl.opengl.GL11.glGetBooleanv(org.lwjgl.opengl.GL11.GL_COLOR_WRITEMASK, b);
+            return b.get(0) + "," + b.get(1) + "," + b.get(2) + "," + b.get(3);
+        }
+    }
+
     private static Matrix3f starRotation(LocalSky.State st) {
         Matrix3f m = new Matrix3f();
         D3[] e = {new D3(1, 0, 0), new D3(0, 1, 0), new D3(0, 0, -1)};

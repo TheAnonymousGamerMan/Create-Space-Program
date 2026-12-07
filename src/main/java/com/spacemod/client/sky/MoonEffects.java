@@ -44,12 +44,15 @@ public final class MoonEffects extends DimensionSpecialEffects {
         e.register(SpaceMod.id("sun"), new MoonEffects());
         // the Nether (Dec 5): an Overworld-like sky with air (sunrise glow, fog by brightness) but no
         // vanilla clouds; its red fog comes from the nether biomes
-        e.register(SpaceMod.id("nether"), new NetherEffects());
+        // fully qualified (Dec 6): inside this class (a DimensionSpecialEffects) a bare NetherEffects is
+        // vanilla's inherited DimensionSpecialEffects.NetherEffects, a cave sky, so the round Nether
+        // and Titan had no Sun, no stars and no fade to space
+        e.register(SpaceMod.id("nether"), new com.spacemod.client.sky.NetherEffects());
         // Jupiter's moons (Dec 6): airless, like the Moon
         for (String m : new String[]{"io", "europa", "ganymede", "callisto"}) e.register(SpaceMod.id(m), new MoonEffects());
         // Saturn's moons (Dec 6): Enceladus airless; Titan a sky with air like the Nether's (no vanilla
         // clouds), its hazy orange colours from its biomes
         e.register(SpaceMod.id("enceladus"), new MoonEffects());
-        e.register(SpaceMod.id("titan"), new NetherEffects());
+        e.register(SpaceMod.id("titan"), new com.spacemod.client.sky.NetherEffects());
     }
 }

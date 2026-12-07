@@ -42,12 +42,13 @@ public final class SkyCommand {
         var level = Minecraft.getInstance().level;
         return String.format("%.2f%s %.2f%s, %.0f m up | local solar time %02d:%02d | sun %.1f deg above horizontal, azimuth %.0f deg "
                         + "(true horizon %.1f deg below horizontal here: %s) | sky uses celestial angle %.3f (vanilla world time would give %.3f, day time %d) "
-                        + "| moon %s, %.1f deg | space %.0f%% | clock offset %.2f h",
+                        + "| moon %s, %.1f deg | space %.0f%% | clock offset %.2f h | sky %s",
                 Math.abs(l.latitude()), l.latitude() >= 0 ? "N" : "S", Math.abs(l.longitude()), l.longitude() >= 0 ? "E" : "W", st.height(),
                 (int) l.solarHours(), (int) ((l.solarHours() % 1) * 60), Math.toDegrees(l.elevation()), az, Math.toDegrees(l.dip()),
                 l.apparentElevation() > 0 ? "sun visible" : "sun behind the planet",
                 l.timeOfDay(), level == null ? 0 : level.dimensionType().timeOfDay(level.getDayTime()), level == null ? 0 : level.getDayTime() % 24000,
-                PHASES[st.moonPhase()], moonEl, st.space() * 100, LocalSky.offsetSeconds / com.spacemod.orbit.Celestial.SOLAR_DAY_SECONDS * 24);
+                PHASES[st.moonPhase()], moonEl, st.space() * 100, LocalSky.offsetSeconds / com.spacemod.orbit.Celestial.SOLAR_DAY_SECONDS * 24,
+                LocalSkyRenderer.lastNote);
     }
 
     private static int say(String s) {

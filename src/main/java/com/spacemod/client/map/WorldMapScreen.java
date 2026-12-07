@@ -312,7 +312,7 @@ public final class WorldMapScreen extends Screen {
                 double u = (i + 0.5) * step - width / 2.0;
                 V3 p = unproject(f, u, v, k);
                 if (p == null) {
-                    img.setPixelRGBA(i, j, SPACE);
+                    img.setPixelRGBA(i, j, 0); // clear: what lies behind the globe is drawn first (Dec 6)
                     left = null;
                     above[i] = null;
                     continue;
@@ -512,10 +512,18 @@ public final class WorldMapScreen extends Screen {
         if (best == null) best = stages[0];
         if (best == stages[2] && stages[2].w == stages[1].w) best = stages[1];
         shownLon = best.shownUser == userVersion ? best.shownLon : lon0;
+        // space, and the bodies behind the globe, under the globe's picture (Dec 6: they were drawn
+        // over it with the parts inside the globe's disc cut out triangle by triangle, leaving black
+        // teeth round its edge, e.g. Enceladus in front of Saturn)
+        g.fill(0, 0, width, height, 0xFF06080B);
+        drawBehindHome(g, partialTick);
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
         g.pose().pushPose();
         g.pose().scale(width / (float) best.w, height / (float) best.h, 1);
         g.blit(best.id, 0, 0, 0, 0, best.w, best.h, best.w, best.h);
         g.pose().popPose();
+        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
         if (com.spacemod.planet.Planets.isSun(planet.dimension())) { // the Sun's corona round its disc
             double rd = radius / scale;
             glow(g, width / 2.0, height / 2.0, rd, rd * 1.35, 0xFFB040, 0.55F);
@@ -698,6 +706,8 @@ public final class WorldMapScreen extends Screen {
     /** Focus is another body: space, stars, orbits and the bodies, no map raster. */
     private void renderSystem(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         flying = planner.update(partialTick); // your own orbit stands out among the others
+        giantView = null;
+        planButtons.clear();
         this.mouseX = mouseX;
         this.mouseY = mouseY;
         g.fill(0, 0, width, height, 0xFF06080B);
@@ -711,8 +721,18 @@ public final class WorldMapScreen extends Screen {
             int c = (int) (st[3] * 230);
             g.fill((int) sx, (int) sy, (int) sx + 1, (int) sy + 1, 0xFF000000 | c << 16 | c << 8 | Math.min(255, c + 25));
         }
+        if (flying) planner.mouse(mouseX, mouseY);
         drawSystem(g, partialTick, false);
         g.drawString(font, "Map: " + focusBody().name, 6, 6, 0xFFFFFF, true);
+        if (flying && giantView != null) {
+            // round Jupiter or Saturn (Dec 6, "I can't plan a maneuver over there"): the node editor,
+            // its panel and the Plan buttons, as over a planet
+            float small = com.spacemod.client.flight.NodePlanner.SMALL;
+            planner.drawPanel(g, font, (int) (width - 344 * small - 4), 6, true, small);
+            com.spacemod.client.flight.NodePlanner.drawKeys(g, font, 6, height - 36, width, small);
+            com.spacemod.client.flight.FlightClient.drawMapHud(g, partialTick, width, height);
+            drawPlanButtons(g);
+        }
         String zoom = scale >= 1000 ? String.format("%.1fk blocks/px", scale / 1000) : (int) Math.round(scale) + " blocks/px";
         g.drawString(font, zoom + "   drag: turn   scroll: zoom   Tab / click: focus body   C: back to you   "
                 + Minimap.OPEN_MAP.getTranslatedKeyMessage().getString() + ": close", 6, height - 12, 0xA0A0A0, true);
@@ -724,6 +744,37 @@ public final class WorldMapScreen extends Screen {
      * the focus. With the home planet in focus its globe is the map raster, so it is not drawn
      * again, and what lies behind it is hidden.
      */
+    /**
+     * The bodies behind the home globe that show round its edge, drawn whole before the globe's
+     * picture (which is clear outside the globe), far ones first.
+     */
+    private void drawBehindHome(GuiGraphics g, float partialTick) {
+        com.spacemod.orbit.SolarSystem sys = com.spacemod.orbit.Celestial.system();
+        double t = systemTime(partialTick);
+        com.spacemod.orbit.SolarSystem.Body fb = focusBody();
+        com.spacemod.orbit.D3 c = fb.position(t);
+        double cx = width / 2.0, cy = height / 2.0, homeR = radius / scale;
+        java.util.List<com.spacemod.orbit.SolarSystem.Body> order = new java.util.ArrayList<>(sys.bodies());
+        java.util.Map<String, double[]> at = new java.util.HashMap<>();
+        for (com.spacemod.orbit.SolarSystem.Body b : order) at.put(b.name, view(b.position(t).sub(c), t));
+        order.sort(java.util.Comparator.comparingDouble(b -> at.get(b.name)[2]));
+        com.spacemod.orbit.D3 sunPos = sys.sun.position(t);
+        for (com.spacemod.orbit.SolarSystem.Body b : order) {
+            if (b.name.equals(homeBody().name)) continue;
+            double[] q = at.get(b.name);
+            double sx = cx + q[0] / scale, sy = cy - q[1] / scale, r = b.radius / scale;
+            if (r < 2.5 || !(q[2] < 0) || Math.hypot(sx - cx, sy - cy) >= homeR + r) continue;
+            if (Math.hypot(sx - cx, sy - cy) + r < homeR) continue; // fully hidden
+            if (sx + r < -50 || sy + r < -50 || sx - r > width + 50 || sy - r > height + 50) continue;
+            if (b.parent == null) glow(g, sx, sy, r, r * 1.35, 0xFFB040, 0.6F);
+            double[] sun = b.parent == null ? null : view(sunPos.sub(b.position(t)).normalize(), t);
+            boolean ringed = com.spacemod.planet.GasGiant.ringed(b);
+            if (ringed) drawMapRings(g, b, t, c, true, 0);
+            drawSphere(g, b, sx, sy, r, sun, t, 0);
+            if (ringed) drawMapRings(g, b, t, c, false, 0);
+        }
+    }
+
     private void drawSystem(GuiGraphics g, float partialTick, boolean homeMode) {
         bodyTargets.clear();
         com.spacemod.orbit.SolarSystem sys = com.spacemod.orbit.Celestial.system();
@@ -775,6 +826,7 @@ public final class WorldMapScreen extends Screen {
             if (isHome) continue;
             boolean behindHome = homeMode && q[2] < 0 && Math.hypot(sx - cx, sy - cy) < homeR + r;
             if (behindHome && Math.hypot(sx - cx, sy - cy) + r < homeR) continue; // fully hidden
+            if (behindHome && r >= 2.5) continue; // drawn before the globe (drawBehindHome)
             if (b.parent == null && !behindHome) glow(g, sx, sy, Math.max(r, 2.5), Math.max(r * 1.35, 9), 0xFFB040, 0.6F); // the Sun shines (Dec 5)
             if (r < 2.5) {
                 int col = b.parent == null ? 0xFFFFF2C0 : b.name.equals("Moon") ? 0xFFB8B8B8 : b.name.equals("Mars") ? 0xFFD0603A : b.name.equals("Nether") ? 0xFFB02A1E : b.name.equals("Jupiter") ? 0xFFD8B48A : b.name.equals("Io") ? 0xFFD8BE45
@@ -799,7 +851,8 @@ public final class WorldMapScreen extends Screen {
         for (com.spacemod.orbit.SolarSystem.Body b : order) {
             var dim = dimOf(b);
             // a body with no dimension (Jupiter, Dec 6) has no orbit list: your own orbit round it
-            if (dim == null && b.parent != null && flying && planner.s != null && planner.homeBody() == b) drawOwnOrbit(g, b, t, c, homeMode ? homeR : 0);
+            if (dim == null && b.parent != null && flying && planner.s != null && planner.homeBody() == b)
+                drawOwnOrbit(g, b, t, c, homeMode ? homeR : 0, !homeMode && b.name.equals(fb.name));
             if (dim == null || (homeMode && b.name.equals(homeBody().name))) continue;
             if (b.radius / scale < 6 && b.parent != null) continue; // the Sun's orbits are far bigger than its disc
             drawCraftOrbits(g, b, dim, t, c, homeMode ? homeR : 0);
@@ -857,6 +910,7 @@ public final class WorldMapScreen extends Screen {
                 me = null; // only one
                 last.add(() -> {
                     com.spacemod.client.flight.NodePlanner.drawOrbitPath(g, v, o.sample(720, R, ext), 0xFF000000 | hue, 0x60000000 | hue, 2.2F);
+                    drawApsides(g, v, o, R);
                     g.fill((int) q[0] - 3, (int) q[1] - 3, (int) q[0] + 3, (int) q[1] + 3, 0xFFFFFFFF);
                     g.drawString(font, "You" + orbitNote(o, R), (int) q[0] + 5, (int) q[1] - 4, 0xFFFFFFFF, true);
                 });
@@ -875,8 +929,41 @@ public final class WorldMapScreen extends Screen {
 
     private static final int OWN_ORBIT = 0x66CCFF;
 
+    /**
+     * Your orbit's periapsis and apoapsis on the solar-system map (Dec 6: orbiting Enceladus and
+     * looking from another body, e.g. Jupiter, your orbit had no periapsis): a dot and its height
+     * at each, when the orbit is at least 30 px across on the screen and not round.
+     */
+    private void drawApsides(GuiGraphics g, com.spacemod.client.flight.NodePlanner.View v, com.spacemod.orbit.Orbit o, double R) {
+        if (!(o.e > 1e-3)) return;
+        com.spacemod.orbit.D3 pe = o.positionAt(0);
+        double[] p = v.project(pe);
+        if (p == null) return;
+        double[] far = v.project(o.closed() ? o.positionAt(Math.PI) : pe.scale(-3));
+        if (far == null || Math.hypot(far[0] - p[0], far[1] - p[1]) < 30) return;
+        int col = v.hidden(pe) ? 0x8066CCFF : 0xFF66CCFF;
+        g.fill((int) p[0] - 2, (int) p[1] - 2, (int) p[0] + 2, (int) p[1] + 2, col);
+        g.drawString(font, String.format("Pe %,.0f m", o.rp - R), (int) p[0] + 4, (int) p[1] + 3, col, true);
+        if (o.closed()) {
+            com.spacemod.orbit.D3 ap = o.positionAt(Math.PI);
+            double[] a = v.project(ap);
+            if (a == null) return;
+            int ca = v.hidden(ap) ? 0x8066CCFF : 0xFF66CCFF;
+            g.fill((int) a[0] - 2, (int) a[1] - 2, (int) a[0] + 2, (int) a[1] + 2, ca);
+            g.drawString(font, String.format("Ap %,.0f m", o.ra - R), (int) a[0] + 4, (int) a[1] + 3, ca, true);
+        }
+    }
+
     /** Your orbit round a body that has no orbit list (Jupiter: no dimension), from your telemetry. */
-    private void drawOwnOrbit(GuiGraphics g, com.spacemod.orbit.SolarSystem.Body b, double t, com.spacemod.orbit.D3 c, double homeR) {
+    /** The view the node editor draws through when round a body with no map of its own (Jupiter, Saturn), else null. */
+    @javax.annotation.Nullable
+    private com.spacemod.client.flight.NodePlanner.View giantView;
+
+    /**
+     * edit: the map is focused on that body, so the full node editor is drawn (your path, the node
+     * and its handles, the planned path), and takes the mouse; else just your orbit.
+     */
+    private void drawOwnOrbit(GuiGraphics g, com.spacemod.orbit.SolarSystem.Body b, double t, com.spacemod.orbit.D3 c, double homeR, boolean edit) {
         final com.spacemod.orbit.D3 at = b.position(t).sub(c);
         final double cx = width / 2.0, cy = height / 2.0, R = b.radius;
         final double[] centre = view(at, t);
@@ -896,6 +983,31 @@ public final class WorldMapScreen extends Screen {
                 return homeR > 0 && q[2] < 0 && Math.hypot(sx - cx, sy - cy) < homeR;
             }
         };
+        if (edit) {
+            // the editor works at its own time (now), the system map at its own (the same, unless
+            // paused); draw it at the editor's
+            final double tn = planner.now;
+            final com.spacemod.orbit.D3 atN = b.position(tn).sub(c);
+            final double[] centreN = view(atN, t);
+            com.spacemod.client.flight.NodePlanner.View ve = new com.spacemod.client.flight.NodePlanner.View() {
+                @Override
+                public double[] project(com.spacemod.orbit.D3 r) {
+                    double[] q = view(atN.add(b.fromLocal(r)), t);
+                    return new double[]{cx + q[0] / scale, cy - q[1] / scale};
+                }
+
+                @Override
+                public boolean hidden(com.spacemod.orbit.D3 r) {
+                    double[] q = view(atN.add(b.fromLocal(r)), t);
+                    double sx = cx + q[0] / scale, sy = cy - q[1] / scale;
+                    double bx = cx + centreN[0] / scale, by = cy - centreN[1] / scale;
+                    return q[2] < centreN[2] && Math.hypot(sx - bx, sy - by) < R / scale;
+                }
+            };
+            giantView = ve;
+            planner.drawScene(g, font, ve);
+            return;
+        }
         com.spacemod.orbit.Kepler.State s;
         try {
             s = com.spacemod.orbit.Kepler.propagate(b.mu, planner.s.r(), planner.s.v(), t - planner.now);
@@ -905,6 +1017,7 @@ public final class WorldMapScreen extends Screen {
         com.spacemod.orbit.Orbit o = com.spacemod.orbit.Orbit.of(b.mu, s.r(), s.v());
         double ext = orbitExtent(o, s.r(), b);
         com.spacemod.client.flight.NodePlanner.drawOrbitPath(g, v, o.sample(720, R, ext), 0xFF000000 | OWN_ORBIT, 0x60000000 | OWN_ORBIT, 2.2F);
+        drawApsides(g, v, o, R);
         double[] q = v.project(s.r());
         if (q == null) return;
         g.fill((int) q[0] - 3, (int) q[1] - 3, (int) q[0] + 3, (int) q[1] + 3, 0xFFFFFFFF);
@@ -985,7 +1098,7 @@ public final class WorldMapScreen extends Screen {
         double tilt = Math.abs(sunDir.dot(nCan)), light = 0.4 + 0.6 * Math.min(1.0, tilt * 4);
         double[] q0 = view(centre, t);
         double cx = width / 2.0, cy = height / 2.0;
-        int nr = 48, ns = 144;
+        int nr = 48, ns = 288;
         float[] px = new float[(nr + 1) * ns * 2], col = new float[(nr + 1) * ns * 4];
         boolean[] back = new boolean[(nr + 1) * ns];
         for (int i = 0; i <= nr; i++) {
@@ -1000,7 +1113,9 @@ public final class WorldMapScreen extends Screen {
                 px[idx * 2 + 1] = (float) (cy - q[1] / scale);
                 back[idx] = q[2] < q0[2];
                 double along = off.dot(sunDir);
-                double sh = along < 0 && off.sub(sunDir.scale(along)).length() < R ? 0.1 : 1.0;
+                // Saturn's shadow, its edge softened over a few mesh steps (Dec 6: a hard on/off per
+                // vertex drew it as a staircase)
+                double sh = along < 0 ? 0.1 + 0.9 * softEdge((off.sub(sunDir.scale(along)).length() - R) / (0.12 * R)) : 1.0;
                 col[idx * 4] = (float) (rc[0] * light * sh);
                 col[idx * 4 + 1] = (float) (rc[1] * light * sh);
                 col[idx * 4 + 2] = (float) (rc[2] * light * sh);
@@ -1034,6 +1149,12 @@ public final class WorldMapScreen extends Screen {
         if (drawn > 0) com.mojang.blaze3d.vertex.BufferUploader.drawWithShader(buf.buildOrThrow());
         else buf.build();
         com.mojang.blaze3d.systems.RenderSystem.enableCull();
+    }
+
+    /** 0 well inside (x below -0.5), 1 well outside (above 0.5), smooth between. */
+    public static double softEdge(double x) {
+        double u = Math.max(0, Math.min(1, x + 0.5));
+        return u * u * (3 - 2 * u);
     }
 
     private void drawSphere(GuiGraphics g, com.spacemod.orbit.SolarSystem.Body b, double sx, double sy, double r,
@@ -1644,6 +1765,11 @@ public final class WorldMapScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (!home()) {
+            if (flying && giantView != null) { // round Jupiter or Saturn: the node editor and Plan buttons (Dec 6)
+                if (button == 0 && clickPlan(mouseX, mouseY)) return true;
+                if (button == 0 && com.spacemod.client.flight.FlightClient.mapClick(mouseX, mouseY)) return true;
+                if (planner.mouseClicked(mouseX, mouseY, button)) return true;
+            }
             if (button == 0 && clickBody(mouseX, mouseY)) return true;
             return super.mouseClicked(mouseX, mouseY, button);
         }
@@ -1770,6 +1896,7 @@ public final class WorldMapScreen extends Screen {
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
         if (!home()) {
+            if (flying && giantView != null && planner.mouseDragged(mouseX, mouseY, dx, dy)) return true;
             double turn = Math.min(0.4, Math.toDegrees(scale / focusBody().radius)); // close in: slower
             sysLat = Math.max(-89.9, Math.min(89.9, sysLat + dy * turn));
             sysLon = ((sysLon - dx * turn) % 360.0 + 540.0) % 360.0 - 180.0;
@@ -1812,6 +1939,7 @@ public final class WorldMapScreen extends Screen {
             return true;
         }
         if (!home()) {
+            if (flying && giantView != null && planner.keyPressed(key)) return true;
             if (Minimap.OPEN_MAP.matches(key, scan)) {
                 onClose();
                 return true;

@@ -757,9 +757,17 @@ Round worlds are pregenerated in the background (`planet/Pregen`).
 - **Orbit map** (`client/map/WorldMapScreen`): follows the body whose SOI you're in (the Sun between
   planets), zooms out to the whole system, shows the planets with relief shading from the real
   terrain (`client/map/Relief`), Jupiter's and Saturn's textures and Saturn's rings.
+  Round Jupiter or Saturn (no map of their own) the map is the solar system focused on the giant,
+  with the full node editor, its panel and the Plan buttons, as over a planet.
+  Your orbit shows its Pe and Ap from any focus. Bodies behind the home globe (Saturn behind
+  Enceladus) are drawn before the globe's picture, so its edge stays clean; Saturn's shadow on its
+  rings has a soft edge.
 - **Sky** (`client/sky/LocalSkyRenderer`): the true-size Sun, the other bodies, the gas giants with
   exact geometry (and the rings with their shadows), and air that fades to black as you climb.
-  Titan's haze lets space show through. In space round Jupiter or Saturn the view is built round
+  Titan's haze lets space show through. `/spacemod sky` ends with how the sky was drawn and why. (Dec 6 fix: the Nether
+  and Titan had no Sun or stars because `MoonEffects` registered vanilla's inherited
+  `DimensionSpecialEffects.NetherEffects`, a cave sky, instead of ours; now fully qualified.) Ambient particles (the Nether's ash and spores) stop more than 48 blocks above the
+  ground, so they don't hang in space over the open Nether (`mixin/client/ClientLevelSkyMixin`). In space round Jupiter or Saturn the view is built round
   the giant's nearest own moon, and moons behind the giant are hidden.
 
 ### Tests added in this period
@@ -769,8 +777,6 @@ Round worlds are pregenerated in the background (`planet/Pregen`).
 are in the claude.ai project ("spacemod ksp style planets").
 
 ### Known issues (Dec 6)
-- The Nether and Titan sky don't turn black when flying high on foot as the Overworld's does;
-  under investigation (`/spacemod sky` output from up high would help).
 - A moon only partly behind Jupiter or Saturn is still drawn whole.
 
 ## Deferred work (recorded Nov 27)

@@ -82,6 +82,54 @@ public final class SolarSystem {
     public static final double SATURN_TILT_DEG = 26.7, SATURN_NODE_DEG = 40.0;
     /** Its rings (look only, user): inner and outer edge, in Saturn radii (the real C ring to the A ring). */
     public static final double RING_INNER = 1.24, RING_OUTER = 2.27;
+    /**
+     * Uranus (Dec 6): an ice giant on its side (axis tilted 98 degrees, as the real one, user's
+     * choice), 0.4 of Jupiter's radius, at 20 times the Overworld's distance (real 19.2). Its mass is
+     * 0.02 of the Sun's (2/3 of Saturn's; the real one is 0.15 of Saturn's): heavy enough that its five
+     * moons' spheres of influence stay apart. Orbit only, faint narrow rings (look only).
+     */
+    public static final double URANUS_MASS_OF_SUN = 0.02;
+    public static final double URANUS_RADIUS_RATIO = 0.4 * JUPITER_RADIUS_RATIO;
+    public static final double URANUS_DISTANCE_RATIO = 20.0;
+    public static final double URANUS_SOLAR_DAY = 620.0;
+    public static final double URANUS_FIRST_WINDOW = 9600.0;
+    public static final double URANUS_TILT_DEG = 98.0, URANUS_NODE_DEG = 167.0;
+    /**
+     * Neptune (Dec 6): the last giant, a little smaller than Uranus (0.39 of Jupiter's radius, as the
+     * real one) and a little heavier (0.024 of the Sun's mass, user: "like Uranus, a bit smaller"), at
+     * 33 times the Overworld's distance (real 30.1; at 30 its sphere of influence touched Uranus's), its axis tilted 28.3 degrees. Deep blue with the
+     * Great Dark Spot; faint rings with the Adams ring's bright arcs (look only). Orbit only.
+     */
+    public static final double NEPTUNE_MASS_OF_SUN = 0.024;
+    public static final double NEPTUNE_RADIUS_RATIO = 0.39 * JUPITER_RADIUS_RATIO;
+    public static final double NEPTUNE_DISTANCE_RATIO = 33.0;
+    public static final double NEPTUNE_SOLAR_DAY = 600.0;
+    public static final double NEPTUNE_FIRST_WINDOW = 12000.0;
+    public static final double NEPTUNE_TILT_DEG = 28.3, NEPTUNE_NODE_DEG = 220.0;
+    /**
+     * Triton (Dec 6, user: "Triton only"): half the Overworld's circumference, its real gravity
+     * (0.78 m/s^2), 14.4 Neptune radii out on a backwards (retrograde) orbit tipped 157 degrees from
+     * Neptune's equator, tidally locked. Airless (its nitrogen haze is far too thin to count).
+     */
+    public static final double TRITON_RADIUS_RATIO = 0.5, TRITON_GRAVITY = 0.78, TRITON_DISTANCE_RADII = 14.4,
+            TRITON_INCLINATION_DEG = 157.0, TRITON_START_DEG = 120.0;
+    /**
+     * Pluto (Dec 6), the dwarf planet past Neptune, landable (user: "Pluto + Charon"): a quarter of
+     * the Overworld's circumference, its real gravity 0.62 m/s^2, at 44 times the Overworld's distance
+     * (real 39.5; Neptune is at 33 here, and at 42 the two spheres of influence overlapped),
+     * its orbit tilted 17.1 degrees out of the planets' plane (user: "tilted 17 degrees"; a circle, so
+     * it never comes inside Neptune's orbit), its axis turned over 119.6 degrees from its orbit's pole.
+     * It spins once per Charon orbit, the two facing each other for ever: Charon hangs still in its sky.
+     */
+    public static final double PLUTO_RADIUS_RATIO = 0.25, PLUTO_GRAVITY = 0.62, PLUTO_DISTANCE_RATIO = 44.0;
+    public static final double PLUTO_INCLINATION_DEG = 17.1, PLUTO_NODE_DEG = 110.0, PLUTO_OBLIQUITY_DEG = 119.6;
+    public static final double PLUTO_FIRST_WINDOW = 13200.0;
+    /**
+     * Charon: an eighth of the Overworld's circumference (about half of Pluto's, as the real one),
+     * 0.45 m/s^2 (real 0.29, raised so walking works), 16.5 Pluto radii out in Pluto's equator, tidally
+     * locked.
+     */
+    public static final double CHARON_RADIUS_RATIO = 0.125, CHARON_GRAVITY = 0.45, CHARON_DISTANCE_RADII = 16.5, CHARON_START_DEG = 0.0;
     public static final double NETHER_DISTANCE_RATIO = 0.33;
     public static final double NETHER_SOLAR_DAY = 1200.0;
     public static final double NETHER_FIRST_WINDOW = 2400.0;
@@ -167,7 +215,8 @@ public final class SolarSystem {
     }
 
     public final double circumference;
-    public final Body sun, overworld, moon, mars, nether, jupiter, io, europa, ganymede, callisto, saturn, titan, enceladus;
+    public final Body sun, overworld, moon, mars, nether, jupiter, io, europa, ganymede, callisto, saturn, titan, enceladus,
+            uranus, miranda, ariel, umbriel, titania, oberon, neptune, triton, pluto, charon;
     private final List<Body> all;
 
     private SolarSystem(double circumference, double gEarth, double gMoon) {
@@ -244,7 +293,54 @@ public final class SolarSystem {
         saturn = new Body("Saturn", sun, muSa, rSa, muSa / (rSa * rSa), new Circular(aSa, nSa, uS0, Rot.IDENTITY), tilt, spinS, 0);
         titan = kronian("Titan", KronianMoon.TITAN, re, rSa);
         enceladus = kronian("Enceladus", KronianMoon.ENCELADUS, re, rSa);
-        all = List.of(sun, overworld, moon, mars, nether, jupiter, io, europa, ganymede, callisto, saturn, titan, enceladus);
+        // Uranus (Dec 6): beyond Saturn, on its side, with its five large moons in its equator
+        double muU = URANUS_MASS_OF_SUN * muS, rU = URANUS_RADIUS_RATIO * re;
+        double aU = URANUS_DISTANCE_RATIO * aE;
+        double nU = Math.sqrt((muS + muU) / (aU * aU * aU));
+        double aTU = 0.5 * (aE + aU);
+        double tTU = Math.PI * Math.sqrt(aTU * aTU * aTU / muS);
+        double leadU = Math.PI - nU * tTU;
+        double uU0 = Math.PI + nE * URANUS_FIRST_WINDOW + leadU - nU * URANUS_FIRST_WINDOW;
+        // retrograde-looking spin (tilt over 90): about its pole, which points 98 degrees from the ecliptic's
+        double spinU = 2 * Math.PI / URANUS_SOLAR_DAY + nU;
+        Rot sideways = Rot.orbitPlane(Math.toRadians(URANUS_TILT_DEG), Math.toRadians(URANUS_NODE_DEG));
+        uranus = new Body("Uranus", sun, muU, rU, muU / (rU * rU), new Circular(aU, nU, uU0, Rot.IDENTITY), sideways, spinU, 0);
+        miranda = uranian("Miranda", UranianMoon.MIRANDA, re, rU);
+        ariel = uranian("Ariel", UranianMoon.ARIEL, re, rU);
+        umbriel = uranian("Umbriel", UranianMoon.UMBRIEL, re, rU);
+        titania = uranian("Titania", UranianMoon.TITANIA, re, rU);
+        oberon = uranian("Oberon", UranianMoon.OBERON, re, rU);
+        // Neptune (Dec 6): beyond Uranus, with Triton going round it backwards
+        double muNe = NEPTUNE_MASS_OF_SUN * muS, rNe = NEPTUNE_RADIUS_RATIO * re;
+        double aNe = NEPTUNE_DISTANCE_RATIO * aE;
+        double nNe = Math.sqrt((muS + muNe) / (aNe * aNe * aNe));
+        double aTNe = 0.5 * (aE + aNe);
+        double tTNe = Math.PI * Math.sqrt(aTNe * aTNe * aTNe / muS);
+        double leadNe = Math.PI - nNe * tTNe;
+        double uNe0 = Math.PI + nE * NEPTUNE_FIRST_WINDOW + leadNe - nNe * NEPTUNE_FIRST_WINDOW;
+        double spinNe = 2 * Math.PI / NEPTUNE_SOLAR_DAY + nNe;
+        Rot tiltNe = Rot.orbitPlane(Math.toRadians(NEPTUNE_TILT_DEG), Math.toRadians(NEPTUNE_NODE_DEG));
+        neptune = new Body("Neptune", sun, muNe, rNe, muNe / (rNe * rNe), new Circular(aNe, nNe, uNe0, Rot.IDENTITY), tiltNe, spinNe, 0);
+        triton = triton(re, rNe);
+        // Pluto (Dec 6): beyond Neptune on a tilted circle, Charon round it in its equator, the two
+        // locked face to face (Pluto spins at Charon's orbital rate, longitude 0 towards Charon)
+        double rP = PLUTO_RADIUS_RATIO * re, muP = PLUTO_GRAVITY * rP * rP;
+        double aP = PLUTO_DISTANCE_RATIO * aE;
+        double nP = Math.sqrt((muS + muP) / (aP * aP * aP));
+        double aTP = 0.5 * (aE + aP);
+        double tTP = Math.PI * Math.sqrt(aTP * aTP * aTP / muS);
+        double leadP = Math.PI - nP * tTP;
+        double uP0 = Math.PI + nE * PLUTO_FIRST_WINDOW + leadP - nP * PLUTO_FIRST_WINDOW;
+        Rot plutoOrbit = Rot.orbitPlane(Math.toRadians(PLUTO_INCLINATION_DEG), Math.toRadians(PLUTO_NODE_DEG));
+        Rot plutoAxis = Rot.orbitPlane(Math.toRadians(PLUTO_INCLINATION_DEG + PLUTO_OBLIQUITY_DEG), Math.toRadians(PLUTO_NODE_DEG));
+        double rC = CHARON_RADIUS_RATIO * re, muC = CHARON_GRAVITY * rC * rC;
+        double aC = CHARON_DISTANCE_RADII * rP;
+        double nC = Math.sqrt((muP + muC) / (aC * aC * aC));
+        Circular charonOrbit = new Circular(aC, nC, Math.toRadians(CHARON_START_DEG), plutoAxis);
+        pluto = new Body("Pluto", sun, muP, rP, PLUTO_GRAVITY, new Circular(aP, nP, uP0, plutoOrbit), plutoAxis, nC, charonOrbit.u0());
+        charon = new Body("Charon", pluto, muC, rC, CHARON_GRAVITY, charonOrbit, plutoAxis, nC, charonOrbit.u0() + Math.PI);
+        all = List.of(sun, overworld, moon, mars, nether, jupiter, io, europa, ganymede, callisto, saturn, titan, enceladus,
+                uranus, miranda, ariel, umbriel, titania, oberon, neptune, triton, pluto, charon);
     }
 
     public static SolarSystem of(double overworldCircumference) {
@@ -315,6 +411,50 @@ public final class SolarSystem {
         return new Body(name, saturn, mu, r, m.gravity, orb, plane, n, orb.u0() + Math.PI);
     }
 
+    /**
+     * Uranus's five large moons (Dec 6): size (Miranda, Ariel and Umbriel a quarter of the
+     * Overworld's radius, Titania and Oberon half), gravity (real values raised to at least
+     * 0.5 m/s^2 so you don't float), distance in Uranus radii (spread out from the real 5.1 / 7.5 /
+     * 10.4 / 17.1 / 22.8 so the spheres of influence stay apart), where each starts. All in Uranus's
+     * equator, so they too go round on its side.
+     */
+    public enum UranianMoon {
+        MIRANDA(0.25, 0.5, 5.0, 30), ARIEL(0.25, 0.8, 9.0, 140), UMBRIEL(0.25, 0.7, 15.0, 250),
+        TITANIA(0.5, 0.9, 34.0, 330), OBERON(0.5, 0.85, 90.0, 80);
+
+        public final double radiusRatio, gravity, distanceRadii, startDeg;
+
+        UranianMoon(double radiusRatio, double gravity, double distanceRadii, double startDeg) {
+            this.radiusRatio = radiusRatio;
+            this.gravity = gravity;
+            this.distanceRadii = distanceRadii;
+            this.startDeg = startDeg;
+        }
+    }
+
+    /** Tidally locked, in Uranus's equator (its 98-degree tilt). */
+    private Body uranian(String name, UranianMoon m, double re, double rU) {
+        double r = m.radiusRatio * re, mu = m.gravity * r * r;
+        double a = m.distanceRadii * rU;
+        double n = Math.sqrt((uranus.mu + mu) / (a * a * a));
+        Rot plane = Rot.orbitPlane(Math.toRadians(URANUS_TILT_DEG), Math.toRadians(URANUS_NODE_DEG));
+        Circular orb = new Circular(a, n, Math.toRadians(m.startDeg), plane);
+        return new Body(name, uranus, mu, r, m.gravity, orb, plane, n, orb.u0() + Math.PI);
+    }
+
+    /**
+     * Triton: tidally locked, its orbit tipped TRITON_INCLINATION_DEG from Neptune's equator about the
+     * same line of nodes (over 90 degrees: it goes round backwards, against Neptune's spin).
+     */
+    private Body triton(double re, double rN) {
+        double r = TRITON_RADIUS_RATIO * re, mu = TRITON_GRAVITY * r * r;
+        double a = TRITON_DISTANCE_RADII * rN;
+        double n = Math.sqrt((neptune.mu + mu) / (a * a * a));
+        Rot plane = Rot.orbitPlane(Math.toRadians(NEPTUNE_TILT_DEG + TRITON_INCLINATION_DEG), Math.toRadians(NEPTUNE_NODE_DEG));
+        Circular orb = new Circular(a, n, Math.toRadians(TRITON_START_DEG), plane);
+        return new Body("Triton", neptune, mu, r, TRITON_GRAVITY, orb, plane, n, orb.u0() + Math.PI);
+    }
+
     public Body byName(String name) {
         for (Body b : all) if (b.name.equalsIgnoreCase(name)) return b;
         return null;
@@ -332,14 +472,21 @@ public final class SolarSystem {
         }
     }
 
-    /** Mean length of a body's solar day (noon to noon): 1 / (1/P_sidereal - 1/P_year), all motion prograde. */
+    /**
+     * Mean length of a body's solar day (noon to noon): 1 / (1/P_sidereal -+ 1/P_year). Over a year
+     * the Sun goes once round the body's spin axis, the same way as the spin when the axis leans
+     * less than 90 degrees from the ecliptic's pole, the other way when more (Dec 6: Triton, going
+     * round Neptune backwards with its axis turned over, has a shorter solar day than its spin; and
+     * Uranus's moons, their axes 98 degrees over).
+     */
     public double solarDay(Body b) {
         if (b == sun) return Double.POSITIVE_INFINITY;
-        // the sun's direction seen from b turns prograde, once per orbit of the planet it belongs to
-        // round the Sun (the Moon goes round the Sun with the Overworld: its synodic month)
+        // the sun's direction seen from b turns once per orbit of the planet it belongs to round the
+        // Sun (the Moon goes round the Sun with the Overworld: its synodic month)
         Body planet = b;
         while (planet.parent != null && planet.parent != sun) planet = planet.parent;
-        return 2 * Math.PI / (b.spinRate - planet.orbit.n());
+        double way = b.fromLocal(new D3(0, 1, 0)).y() >= 0 ? 1 : -1;
+        return 2 * Math.PI / (b.spinRate - way * planet.orbit.n());
     }
 
     /**

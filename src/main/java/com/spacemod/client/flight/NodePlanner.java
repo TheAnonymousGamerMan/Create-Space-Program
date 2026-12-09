@@ -311,6 +311,176 @@ public final class NodePlanner {
         nodeX = Double.NaN;
         handlesShown = false;
         if (atNode != null) drawNode(g, font, v, w);
+        drawHover(g, font, v);
+        drawMenu(g, font);
+    }
+
+    // ------------------------------------------------------------------ hover and the point menu (Dec 8)
+
+    /**
+     * Hovering over your orbit marks the point under the mouse with the time to get there and the
+     * altitude; clicking it opens a small menu: put the maneuver node there (or move it there), or
+     * time warp to there (the server's "time" warp, stopping at the point; it still stops for a node
+     * or a sphere of influence change on the way).
+     */
+    private double hoverT = Double.NaN, hoverX, hoverY, hoverAlt;
+    /** The open menu: {time, x, y, altitude}, or null. */
+    @Nullable
+    private double[] menu;
+    private final int[][] menuButtons = new int[3][]; // node, warp, close: {x0, y0, x1, y1}
+
+    private void drawHover(GuiGraphics g, Font font, View v) {
+        hoverT = Double.NaN;
+        if (menu != null || drag != Drag.NONE || !Double.isFinite(mouseX) || o == null) return;
+        // not over the node or its handles (those are dragged)
+        if (node && Double.isFinite(nodeX) && Math.hypot(mouseX - nodeX, mouseY - nodeY) <= 9) return;
+        if (node && handlesShown) for (double[] h : handles) if (Math.hypot(mouseX - h[0], mouseY - h[1]) <= 8) return;
+        double[] p = nearestPath(mouseX, mouseY, 8);
+        if (p == null) return;
+        double tt = timeOf(p);
+        if (!Double.isFinite(tt)) return;
+        hoverT = tt;
+        hoverX = p[0];
+        hoverY = p[1];
+        hoverAlt = Math.sqrt(p[3] * p[3] + p[4] * p[4] + p[5] * p[5]) - R;
+        g.pose().pushPose();
+        g.pose().translate(p[0], p[1], 0);
+        ring(g, 4, 0xFFFFFFFF);
+        g.pose().translate(7, -12, 0);
+        g.pose().scale(SMALL + 0.1F, SMALL + 0.1F, 1);
+        String a = "T-" + FlightClient.time(Math.max(0, tt - now)), b = String.format("%,.0f m · click: node or warp", hoverAlt);
+        int tw = Math.max(font.width(a), font.width(b));
+        g.fill(-2, -2, tw + 2, 19, 0xA0000000);
+        g.drawString(font, a, 0, 0, 0xFFFFFFFF, false);
+        g.drawString(font, b, 0, 9, 0xFFC0C0C0, false);
+        g.pose().popPose();
+    }
+
+    private void drawMenu(GuiGraphics g, Font font) {
+        if (menu == null) return;
+        double tt = menu[0];
+        if (tt < now) { // the point has gone by
+            menu = null;
+            return;
+        }
+        int x = (int) menu[1], y = (int) menu[2];
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 300);
+        g.pose().pushPose();
+        g.pose().translate(x, y, 0);
+        ring(g, 4, 0xFFFFD040);
+        g.pose().popPose();
+        float sc = SMALL + 0.15F;
+        String head = "T-" + FlightClient.time(tt - now) + String.format(" · %,.0f m", menu[3]);
+        // time warp only works in space (Dec 8: "Warp here" from a Pluto arc below the 300 m hand-off
+        // was refused by the server): say so on the button and don't send it
+        boolean canWarp = com.spacemod.client.space.OrbitView.ready();
+        String[] labels = {node ? "Move maneuver node here" : "Maneuver node here", canWarp ? "Warp here" : "Warp here (in space only)", "Cancel"};
+        int[] colours = {0xFF80B0FF, canWarp ? 0xFFFFC040 : 0xFF707070, 0xFFB0B0B0};
+        int lw = font.width(head);
+        for (String l : labels) lw = Math.max(lw, font.width(l));
+        int bw = Math.round(lw * sc) + 10, bh = Math.round(9 * sc) + 6;
+        int x0 = x + 10, y0 = y - 8;
+        int h = 4 + bh + 3 * (bh + 2) + 2;
+        // keep it on screen
+        int sw = net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScaledWidth(), shh = net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScaledHeight();
+        if (x0 + bw + 4 > sw) x0 = x - 10 - bw;
+        if (y0 + h > shh) y0 = shh - h - 2;
+        if (y0 < 2) y0 = 2;
+        g.fill(x0 - 2, y0 - 2, x0 + bw + 2, y0 + h, 0xE0101418);
+        g.fill(x0 - 2, y0 - 2, x0 + bw + 2, y0 - 1, 0xFF607080);
+        g.pose().pushPose();
+        g.pose().translate(x0 + 4, y0 + 3, 0);
+        g.pose().scale(sc, sc, 1);
+        g.drawString(font, head, 0, 0, 0xFFFFFFFF, false);
+        g.pose().popPose();
+        int by = y0 + 4 + bh;
+        for (int i = 0; i < 3; i++) {
+            int[] r = {x0, by, x0 + bw, by + bh};
+            menuButtons[i] = r;
+            boolean over = Double.isFinite(mouseX) && mouseX >= r[0] && mouseX < r[2] && mouseY >= r[1] && mouseY < r[3];
+            g.fill(r[0], r[1], r[2], r[3], over ? 0xFF2C3440 : 0xFF1C2028);
+            g.fill(r[0], r[1], r[0] + 2, r[3], colours[i]);
+            g.pose().pushPose();
+            g.pose().translate(r[0] + 6, r[1] + 3, 0);
+            g.pose().scale(sc, sc, 1);
+            g.drawString(font, labels[i], 0, 0, colours[i], false);
+            g.pose().popPose();
+            by += bh + 2;
+        }
+        g.pose().popPose();
+    }
+
+    /** A small hollow ring of radius r round the origin. */
+    private static void ring(GuiGraphics g, int r, int c) {
+        g.fill(-r, -r, r + 1, -r + 1, c);
+        g.fill(-r, r, r + 1, r + 1, c);
+        g.fill(-r, -r, -r + 1, r + 1, c);
+        g.fill(r, -r, r + 1, r + 1, c);
+        g.fill(-r - 1, -r - 1, r + 2, -r, 0x80000000);
+    }
+
+    /** Whether the point menu is open. */
+    public boolean menuOpen() {
+        return menu != null;
+    }
+
+    /** A click while the menu is open: a button's action, or closing it. True if it was the menu's. */
+    private boolean menuClick(double mx, double my, int button) {
+        double[] m = menu;
+        menu = null;
+        for (int i = 0; i < 3; i++) {
+            int[] r = menuButtons[i];
+            if (r == null || !(mx >= r[0] && mx < r[2] && my >= r[1] && my < r[3])) continue;
+            if (button != 0) return true;
+            switch (i) {
+                case 0 -> { // the node there (moved, keeping its burn, or a new empty one)
+                    if (!node) {
+                        node = true;
+                        pro = nrm = rad = 0;
+                    }
+                    nodeTime = m[0];
+                    send();
+                }
+                case 1 -> {
+                    if (com.spacemod.client.space.OrbitView.ready())
+                        PacketDistributor.sendToServer(new com.spacemod.space.TimeWarp.Request(10000, "time:" + Math.max(0, m[0] - now)));
+                    else {
+                        menu = m; // keep it open: the button is greyed out
+                        var mc = net.minecraft.client.Minecraft.getInstance();
+                        if (mc.player != null) mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                                "Time warp works in space: climb above the hand-off height first."), true);
+                    }
+                }
+                default -> { }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /** The visible path point nearest (mx, my) within maxPx: {x, y, visible, rx, ry, rz}, or null. */
+    @Nullable
+    private double[] nearestPath(double mx, double my, double maxPx) {
+        double best = maxPx * maxPx;
+        double[] hit = null;
+        for (double[] p : path) {
+            if (p[2] == 0) continue;
+            double d = (p[0] - mx) * (p[0] - mx) + (p[1] - my) * (p[1] - my);
+            if (d < best) {
+                best = d;
+                hit = p;
+            }
+        }
+        return hit;
+    }
+
+    /** Orbital time of a path point (now + time to get there along the orbit now), or NaN. */
+    private double timeOf(double[] p) {
+        D3 r = new D3(p[3], p[4], p[5]);
+        double f = Math.atan2(r.dot(o.qHat), r.dot(o.pHat));
+        double dt = o.timeToTrueAnomaly(f);
+        return Double.isFinite(dt) ? now + dt : Double.NaN;
     }
 
     /** Orbits smaller than this on screen (GUI px) get no apsis pins. */
@@ -865,9 +1035,9 @@ public final class NodePlanner {
     /** The key help: one hint line, or all of it after ?. Drawn upwards from the bottom line y. */
     public static void drawKeys(GuiGraphics g, Font font, int x, int y, int width, String extra) {
         int lh = 10, grey = 0x909090;
-        String hint = "Click the orbit to plan a burn · ?: controls" + (extra == null || extra.isEmpty() ? "" : " · " + extra);
+        String hint = "Click the orbit: node or warp there · ?: controls" + (extra == null || extra.isEmpty() ? "" : " · " + extra);
         String[] lines = !showHelp ? new String[]{hint} : new String[]{
-                "Click orbit: place node · drag diamond: move it · drag handles: delta-v (shift x10, ctrl x0.1)",
+                "Click orbit: menu (node / warp there) · shift-click: node at once · drag diamond: move it · drag handles: delta-v (shift x10, ctrl x0.1)",
                 "<- -> node time · 1 Ap · 2 Pe · Backspace zero · right-click node / Del: delete · Ctrl+Z revert",
                 "Fly from here: WASD/QE steer · R/F throttle · Z full · X cut · H hold (MANEUVER = burn) · ?: hide",
                 extra == null ? "" : extra};
@@ -908,6 +1078,7 @@ public final class NodePlanner {
     /** True if the click was the planner's (the map should not pan or turn). */
     public boolean mouseClicked(double mx, double my, int button) {
         if (t == null) return false;
+        if (menu != null && menuClick(mx, my, button)) return true; // any other click closes it and goes on
         boolean onNode = node && Double.isFinite(nodeX) && Math.hypot(mx - nodeX, my - nodeY) <= 7;
         if (button == 1) {
             if (onNode) {
@@ -938,15 +1109,22 @@ public final class NodePlanner {
             drag = Drag.NODE;
             return true;
         }
-        double tt = pathTimeAt(mx, my, 8);
+        // a point on the orbit (Dec 8): the menu (maneuver node or warp there); shift-click puts the
+        // node there straight away, as a click did before
+        double[] p = nearestPath(mx, my, 8);
+        double tt = p == null || o == null ? Double.NaN : timeOf(p);
         if (Double.isFinite(tt)) {
-            if (!node) {
-                node = true;
-                pro = nrm = rad = 0;
+            if (Screen.hasShiftDown()) {
+                if (!node) {
+                    node = true;
+                    pro = nrm = rad = 0;
+                }
+                nodeTime = tt;
+                send();
+                drag = Drag.NODE;
+                return true;
             }
-            nodeTime = tt;
-            send();
-            drag = Drag.NODE;
+            menu = new double[]{tt, p[0], p[1], Math.sqrt(p[3] * p[3] + p[4] * p[4] + p[5] * p[5]) - R};
             return true;
         }
         return false;
@@ -989,6 +1167,10 @@ public final class NodePlanner {
 
     /** True if the key was the planner's. */
     public boolean keyPressed(int key) {
+        if (menu != null && key == GLFW.GLFW_KEY_ESCAPE) { // Esc closes the point menu, not the map
+            menu = null;
+            return true;
+        }
         if (key == GLFW.GLFW_KEY_SLASH) {
             showHelp = !showHelp;
             return true;

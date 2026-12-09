@@ -156,6 +156,32 @@ public final class WarpTest {
     private static void rules(CommandSourceStack src, List<String> problems) {
         SolarSystem sys = Celestial.system();
         SolarSystem.Body e = sys.overworld;
+        // the map's point menu (Dec 8): "Warp here" sends "time:<seconds>"; the time to each point of
+        // the orbit (as the map works it out from where you click) runs forward round the orbit,
+        // from 0 to one period
+        Object[] g1 = TimeWarp.goalSeconds("time:90.5"), g2 = TimeWarp.goalSeconds("time:oops"), g3 = TimeWarp.goalSeconds("node");
+        if (!"time".equals(g1[0]) || Math.abs((Double) g1[1] - 90.5) > 1e-9) problems.add("\"Warp here\" request read wrong: " + g1[0] + " " + g1[1]);
+        if (!"time".equals(g2[0]) || (Double) g2[1] != 0) problems.add("a bad \"Warp here\" time wasn't turned into 0 (refused)");
+        if (!"node".equals(g3[0]) || (Double) g3[1] != 0) problems.add("other warp goals changed by the point-menu reading");
+        {
+            double rp0 = e.radius + 400, ra0 = e.radius + 2400, a0 = 0.5 * (rp0 + ra0);
+            double vp = Math.sqrt(e.mu * (2 / rp0 - 1 / a0));
+            // start a little past periapsis
+            Orbit o0 = Orbit.of(e.mu, new D3(rp0, 0, 0), new D3(0, 0, vp));
+            double P = o0.period(), prev = -1;
+            int back = 0;
+            for (int i = 1; i < 72; i++) {
+                double f = 2 * Math.PI * i / 72;
+                D3 r = o0.positionAt(f);
+                double ff = Math.atan2(r.dot(o0.qHat), r.dot(o0.pHat)); // as the map does from a clicked point
+                double dt = o0.timeToTrueAnomaly(ff);
+                if (!(dt >= 0 && dt <= P * 1.0001)) { problems.add(String.format("time to a point of the orbit out of 0..period: %.1f s of %.1f", dt, P)); break; }
+                if (dt < prev) back++;
+                prev = dt;
+            }
+            if (back > 0) problems.add("times to points round the orbit don't run forward (" + back + " steps back)");
+            else say(src, String.format("Point menu: \"Warp here\" request read right; times round a %.0f s orbit run forward 0..period", P));
+        }
         // stopping before coming down: the time to a radius on the way down, against a fine search
         double rp = e.radius + 200, ra = e.radius + 3000, a = 0.5 * (rp + ra);
         double vA = Math.sqrt(e.mu * (2 / ra - 1 / a));

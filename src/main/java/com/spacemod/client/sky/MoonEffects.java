@@ -54,5 +54,10 @@ public final class MoonEffects extends DimensionSpecialEffects {
         // clouds), its hazy orange colours from its biomes
         e.register(SpaceMod.id("enceladus"), new MoonEffects());
         e.register(SpaceMod.id("titan"), new com.spacemod.client.sky.NetherEffects());
+        // Uranus's moons (Dec 6): airless
+        for (String m : new String[]{"miranda", "ariel", "umbriel", "titania", "oberon"}) e.register(SpaceMod.id(m), new MoonEffects());
+        e.register(SpaceMod.id("triton"), new MoonEffects()); // Neptune's Triton (Dec 6): airless
+        e.register(SpaceMod.id("pluto"), new MoonEffects()); // Pluto and Charon (Dec 6): airless
+        e.register(SpaceMod.id("charon"), new MoonEffects());
     }
 }

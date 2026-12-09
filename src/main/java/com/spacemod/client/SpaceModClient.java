@@ -55,6 +55,7 @@ public class SpaceModClient {
         com.spacemod.client.space.VacuumClient.init();
         com.spacemod.client.globe.GlobeRenderer.init();
         NeoForge.EVENT_BUS.addListener(com.spacemod.client.globe.GlobeCommand::register);
+        NeoForge.EVENT_BUS.addListener(com.spacemod.client.sky.SkyTest::register); // /spacemod test sky (Dec 6)
         // the local sky (sun, moon, stars, brightness for where you are), sharing the globe's celestial model
         com.spacemod.client.sky.LocalSkyRenderer.init();
         NeoForge.EVENT_BUS.addListener(com.spacemod.client.sky.SkyCommand::register);

@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Enceladus's geysers (Dec 6): plumes of ice spray rising from the vents along its tiger stripes
+ * Enceladus's geysers (Dec 6), and Triton's dark plumes (TritonTerrain.vents): plumes of ice spray rising from the vents along its tiger stripes
  * (SaturnTerrain.vents), drawn as particles round you when you are on Enceladus within a few
  * hundred blocks of one. Look only.
  */
@@ -24,6 +24,7 @@ public final class GeyserClient {
 
     private static final double RANGE = 192;
     private static int ventsFor;
+    private static net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> ventsDim;
     private static List<int[]> vents = List.of();
 
     public static void init() {
@@ -31,10 +32,10 @@ public final class GeyserClient {
     }
 
     /** The vents' block columns {x, z} on a moon of this circumference (on each one's own cube face). */
-    static List<int[]> columns(int circumference) {
+    static List<int[]> columns(int circumference, boolean triton) {
         CubeSphere s = CubeSphere.of(circumference);
         List<int[]> out = new ArrayList<>();
-        for (double[] v : SaturnTerrain.vents()) {
+        for (double[] v : triton ? com.spacemod.worldgen.TritonTerrain.vents() : SaturnTerrain.vents()) {
             CubeSphere.V3 p = new CubeSphere.V3(v[0], v[1], v[2]);
             CubeSphere.Face f = s.faceOf(p);
             out.add(new int[]{(int) Math.floor(s.x(f, p)), (int) Math.floor(s.z(f, p))});
@@ -45,12 +46,14 @@ public final class GeyserClient {
     private static void tick() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null || mc.isPaused()) return;
-        if (!mc.level.dimension().equals(Planets.ENCELADUS.dimension())) return;
+        boolean triton = Planets.isTriton(mc.level.dimension()); // Triton's dark plumes too (Dec 6)
+        if (!triton && !mc.level.dimension().equals(Planets.ENCELADUS.dimension())) return;
         Planet planet = Planets.round(mc.level.dimension());
         if (planet == null) return;
-        if (ventsFor != planet.circumference()) {
-            vents = columns(planet.circumference());
+        if (ventsFor != planet.circumference() || !mc.level.dimension().equals(ventsDim)) {
+            vents = columns(planet.circumference(), triton);
             ventsFor = planet.circumference();
+            ventsDim = mc.level.dimension();
         }
         RandomSource r = mc.level.random;
         double px = mc.player.getX(), pz = mc.player.getZ();
@@ -62,6 +65,14 @@ public final class GeyserClient {
             // each vent puffs on and off on its own slow rhythm
             long phase = mc.level.getGameTime() + (v[0] * 31L + v[1] * 17L);
             if (Math.floorMod(phase / 40, 5) == 0) continue;
+            if (triton) { // a tall narrow dark column, its top blown off sideways
+                for (int k = 0; k < 3; k++) {
+                    double ox = (r.nextDouble() - 0.5) * 0.8, oz = (r.nextDouble() - 0.5) * 0.8;
+                    mc.level.addAlwaysVisibleParticle(k == 0 ? ParticleTypes.LARGE_SMOKE : ParticleTypes.SMOKE, true,
+                            v[0] + 0.5 + ox, y + 0.2, v[1] + 0.5 + oz, 0.02 + ox * 0.02, 0.9 + r.nextDouble() * 0.5, 0.02 + oz * 0.02);
+                }
+                continue;
+            }
             for (int k = 0; k < 4; k++) {
                 double ox = (r.nextDouble() - 0.5) * 1.5, oz = (r.nextDouble() - 0.5) * 1.5;
                 mc.level.addAlwaysVisibleParticle(k == 0 ? ParticleTypes.SNOWFLAKE : ParticleTypes.CLOUD, true,

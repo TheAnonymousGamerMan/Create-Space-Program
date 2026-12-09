@@ -138,7 +138,7 @@ public final class OrbitView {
         D3 db = body.position(t).sub(cam);
         double lb = db.length();
         if (lb < 1e-6) return false;
-        for (SolarSystem.Body g : new SolarSystem.Body[]{sys.jupiter, sys.saturn}) {
+        for (SolarSystem.Body g : new SolarSystem.Body[]{sys.jupiter, sys.saturn, sys.uranus, sys.neptune}) {
             if (g == null || g == body) continue;
             D3 dg = g.position(t).sub(cam);
             double lg = dg.length();

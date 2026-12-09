@@ -92,6 +92,7 @@ public final class SpaceBlocks {
                 out.accept(WEATHER_RADAR_ITEM.get());
                 out.accept(LOW_PRESSURIZER_ITEM.get());
                 out.accept(HIGH_PRESSURIZER_ITEM.get());
+                out.accept(GravityBoots.ITEM.get()); // Dec 8
             })
             .build());
 
@@ -109,9 +110,12 @@ public final class SpaceBlocks {
                 });
         }));
         BLOCKS.register(modBus);
+        GravityBoots.MATERIALS.register(modBus); // before the boots item that uses it (Dec 8)
+        java.util.Objects.requireNonNull(GravityBoots.ITEM); // loads GravityBoots, which adds the boots to ITEMS
         ITEMS.register(modBus);
         BLOCK_ENTITIES.register(modBus);
         TABS.register(modBus);
+        com.spacemod.worldgen.GlowstoneSpires.register(modBus); // the Nether's glowstone spires (Dec 8)
     }
 
     static Item.Properties itemProps() {

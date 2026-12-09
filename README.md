@@ -722,7 +722,7 @@ lists every command; each feature has a `/spacemod test ...` that reports PASSED
 | Body | Goes round | World | Gravity | Notes |
 |---|---|---|---|---|
 | Sun | — | `spacemod:sun` (landable surface) | lighter than real, so in space and on the surface agree | round disc in every sky, glowing ball on the map; pregenerated last |
-| Nether (Venus's place) | Sun, 0.33 × the Overworld's distance | `minecraft:the_nether`, round, open sky | 1 g | Overworld-like air, no portals (`planet/NetherRules`) |
+| Nether (Venus's place) | Sun, 0.33 × the Overworld's distance | `minecraft:the_nether`, round, open sky | 1 g | Overworld-like air, no portals (`planet/NetherRules`); dark ember-red sky by day, black at night (Dec 8); glowstone spires on the ground and glowstone veins in the rock (Dec 8) |
 | Overworld | Sun | round Overworld | 11 m/s² | weather simulation, local day/night |
 | Moon | Overworld | `spacemod:moon` | 1.8 m/s² | airless, tidally locked |
 | Mars | Sun, 2 × | `spacemod:mars` | 4.2 m/s² | thin air, no water weather |
@@ -731,11 +731,20 @@ lists every command; each feature has a `/spacemod test ...` that reports PASSED
 | Saturn | Sun, 10 × | none (orbit only) | 0.85 of Jupiter's size, 0.3 of its mass | axis tilted 26.7°; rings drawn in the sky and on the map (look only) |
 | Titan | Saturn | `spacemod:titan`, half size | 1.51 m/s² | thick orange air (2.5 × the Overworld's), dunes, highlands, dark lakes; orbit tipped 15° so the rings show |
 | Enceladus | Saturn | `spacemod:enceladus`, quarter size | 0.6 m/s² | airless ice, tiger stripes with geysers |
+| Uranus | Sun, 20 × | none (orbit only) | 0.4 of Jupiter's size, 0.2 of its mass | on its side (axis 98°), pale cyan; narrow dark rings (9, epsilon the brightest) |
+| Miranda, Ariel, Umbriel | Uranus | `spacemod:miranda` etc., quarter size | 0.5 / 0.8 / 0.7 m/s² | airless; Miranda's coronae and Verona Rupes (an 80-block cliff), Ariel's chasmata, dark Umbriel with bright Wunda |
+| Titania, Oberon | Uranus | `spacemod:titania`, `spacemod:oberon`, half size | 0.9 / 0.85 m/s² | airless; Titania's long canyons and frost, Oberon's dark-floored craters and a 90-block mountain |
+| Neptune | Sun, 33 × | none (orbit only) | 0.39 of Jupiter's size, a little heavier than Uranus | axis 28.3°, deep blue with the Great Dark Spot; faint rings with the Adams ring's bright arcs |
+| Triton | Neptune, backwards (157°) | `spacemod:triton`, half size | 0.78 m/s² (real) | airless; pink south polar cap with dark geyser plumes, cantaloupe terrain, young plains with flat walled basins |
+| Pluto (dwarf planet) | Sun, 44 ×, orbit tilted 17.1° | `spacemod:pluto`, quarter size | 0.62 m/s² (real) | airless; axis turned over (119.6°), spins once per Charon orbit so Charon hangs still in its sky; Sputnik Planitia (flat nitrogen-ice basin with convection cells) on the far side from Charon, blocky ice mountains on its west edge, dark red Cthulhu |
+| Charon | Pluto, in its equator | `spacemod:charon`, eighth size | 0.45 m/s² | airless; red Mordor cap at the north pole, a belt of 25-block canyons, Kubrick Mons in its moat; Pluto hangs still in its sky |
 
 Data per moon/planet: `dimension`, `dimension_type`, `dimension_physics` (Sable gravity/pressure),
 `worldgen/noise_settings` (with the `spacemod:planet` density wrapper and the body's
 `<name>_height` / `<name>_climate` density functions) and its biomes. Terrain is pure sphere
-functions in `worldgen/` (`MoonTerrain`, `NetherTerrain`, `JovianTerrain`, `SaturnTerrain`, ...).
+functions in `worldgen/` (`MoonTerrain`, `NetherTerrain`, `JovianTerrain`, `SaturnTerrain`, `UranusTerrain`, `TritonTerrain`, `PlutoTerrain`, ...).
+Uranus's moons orbit in its sideways equator, so their orbits stand almost upright to the planets'
+(moon gravities are raised from the real 0.08–0.38 m/s² so walking works).
 Round worlds are pregenerated in the background (`planet/Pregen`).
 
 ### Getting between them
@@ -750,13 +759,43 @@ Round worlds are pregenerated in the background (`planet/Pregen`).
 - **All in one:** planning to another planet's moon (Mars → Io, Overworld → Titan) goes to that
   planet first; once round it, a capture node is set at periapsis by itself, and after the burn the
   plan goes on to the moon (`orbit/Onward`, `TimeWarp.onwardTick`).
+- **Tilted orbits** (Pluto, Dec 6): when the target's orbit is tilted against home's, the planner
+  also tries ways out tipped above and below home's orbit plane (after the flat ones, kept if cheaper
+  or the flat ones miss), so Mars, Jupiter and the Overworld all reach Pluto. Dec 8: if every
+  window still misses, up to 8 spare windows are tried (tilts out to ±1 rad, each tilt's own best
+  two), which fixed plans from Pluto in to the Overworld and Mars (4096 world: 8/8 each, offline).
+  On a 16384 world Pluto -> Overworld still misses about half the time; plans from Pluto can take
+  up to a minute or so.
+- **Plan drop-down** (map, Dec 8): the destinations sit behind one *Plan ▾* button (click it for
+  the list of *Plan to …*; a pick, another click or Esc closes it); *Auto burn*, *Warp to node* and
+  *Warp off* stay beside it when they apply.
+- **Point menu** (map, Dec 8): hover over your orbit to see the time to that point and its
+  altitude; click it for a small menu: *Maneuver node here* (or *Move maneuver node here*, keeping
+  its burn), *Warp here* (greyed out until you're in space; time warp that stops at the point; it still stops early for a node or a
+  sphere of influence change) or *Cancel* (Esc too). Shift-click puts the node there at once, as a
+  plain click used to (`client/flight/NodePlanner`, `TimeWarp` goal `time:<seconds>`; checked by
+  `test warp`).
 - **Auto burn** (B, or the map button) flies a node; nodes far ahead stay put on the orbit while it is
   re-measured (`orbit/NodeLock`).
+
+### Gravity on foot (Dec 8)
+- **Near the ground** every round world gives its full surface gravity up to 48 blocks above the
+  ground, fading into the orbital (free-fall) value over the next 96 (`OrbitalGravity.groundBlend`;
+  the ground is found by reading the blocks under you, not the heightmap, which was wrong on Charon;
+  48 because a plain jump on Charon rises about 27 blocks).
+  Before, on the small airless worlds the orbital blend reached down to the surface, so running
+  lightened you (GM/r² − u²/r with r only a few hundred blocks: about a third of Pluto's pull at
+  sprint speed, all of Charon's) and the pull changed with every step.
+- **Gravity boots** (`content/GravityBoots`, Spacecraft tab): wear them and you walk, jump and fall
+  with the Overworld's gravity on any world. High up and in space you still float with your ship as
+  before; ships aren't affected. Recipe: lodestone over iron boots between two Create iron sheets,
+  redstone under. `test gravity` checks both and your own gravity where you stand.
 
 ### Map and sky
 - **Orbit map** (`client/map/WorldMapScreen`): follows the body whose SOI you're in (the Sun between
   planets), zooms out to the whole system, shows the planets with relief shading from the real
-  terrain (`client/map/Relief`), Jupiter's and Saturn's textures and Saturn's rings.
+  terrain (`client/map/Relief`), the giants' textures and Saturn's, Uranus's and Neptune's rings (Uranus's narrow
+rings are sampled on each ring, `GasGiant.ringSamples`, so they show at a hundredth of a radius wide).
   Round Jupiter or Saturn (no map of their own) the map is the solar system focused on the giant,
   with the full node editor, its panel and the Plan buttons, as over a planet.
   Your orbit shows its Pe and Ap from any focus. Bodies behind the home globe (Saturn behind
@@ -772,12 +811,20 @@ Round worlds are pregenerated in the background (`planet/Pregen`).
 
 ### Tests added in this period
 `test mars`, `test sunsurface`, `test sunview`, `test nether`, `test jupiter`, `test jovian`,
-`test saturn`, `test transfer`, `test warp`, `test nodelock`, `test autoburn`, `test relief`,
-`test drag`, `test thruster` (and the `test weather ...` family). Project notes for each feature
+`test saturn`, `test uranus`, `test neptune`, `test pluto`, `test gravity`, `test glowstone`, `test transfer`, `test warp`, `test nodelock`, `test autoburn`, `test relief`,
+`test drag`, `test thruster`, `test sky` (client: the sky each world really gets) (and the
+`test weather ...` family). Project notes for each feature
 are in the claude.ai project ("spacemod ksp style planets").
 
 ### Known issues (Dec 6)
-- A moon only partly behind Jupiter or Saturn is still drawn whole.
+- A moon only partly behind Jupiter, Saturn or Uranus is still drawn whole.
+- All in one from **Saturn** to Triton fails the same way (offline); from the Overworld, Mars and
+  Uranus it works.
+- All in one from **Saturn** to Miranda or Ariel (Uranus's inner moons) fails after the capture
+  ("No encounter found", about 350 / 165 km off): the arrival from Saturn crosses Uranus's upright
+  equator steeply and the planner can't turn the plane that far from the capture orbit. From the
+  Overworld all five moons work, and from Saturn Umbriel, Titania and Oberon do; for Miranda or Ariel
+  from Saturn, plan to Umbriel or Titania first, then on (offline check, Dec 6).
 
 ## Deferred work (recorded Nov 27)
 - **Local server day/night.** The client sky and globe follow the local sun (Celestial / SkyMath),

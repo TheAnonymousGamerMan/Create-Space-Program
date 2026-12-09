@@ -70,6 +70,19 @@ public final class PlanetDensityFunctions {
             TYPES.register(n + "_height", () -> st.height.mapCodec);
             TYPES.register(n + "_climate", () -> st.climate.mapCodec);
         }
+        // Uranus's moons (Dec 6): miranda_height, miranda_climate, ariel_..., umbriel_..., titania_..., oberon_...
+        for (UranusTerrain.Style st : UranusTerrain.Style.values()) {
+            TYPES.register(st.id() + "_height", () -> st.height.mapCodec);
+            TYPES.register(st.id() + "_climate", () -> st.climate.mapCodec);
+        }
+        // Triton (Dec 6)
+        TYPES.register("triton_height", () -> TritonTerrain.HEIGHT.mapCodec);
+        TYPES.register("triton_climate", () -> TritonTerrain.CLIMATE.mapCodec);
+        // Pluto and Charon (Dec 6)
+        for (PlutoTerrain.Style st : PlutoTerrain.Style.values()) {
+            TYPES.register(st.id() + "_height", () -> st.height.mapCodec);
+            TYPES.register(st.id() + "_climate", () -> st.climate.mapCodec);
+        }
         TYPES.register("sun_height", () -> SunTerrain.MAP_CODEC);
         TYPES.register("sun_climate", () -> SunTerrain.Climate.MAP_CODEC);
     }

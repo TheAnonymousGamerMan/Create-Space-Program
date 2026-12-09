@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#minecraft:is_nether",
+  "features": "spacemod:glowstone_spire",
+  "step": "vegetal_decoration"
+}

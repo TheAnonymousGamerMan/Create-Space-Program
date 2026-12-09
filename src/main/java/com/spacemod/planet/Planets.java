@@ -82,7 +82,51 @@ public final class Planets {
     public static final Planet ENCELADUS = new Planet("Enceladus", ResourceKey.create(Registries.DIMENSION, SpaceMod.id("enceladus")), 0.6 / 11.0, 4096);
     public static final List<Planet> KRONIAN = List.of(TITAN, ENCELADUS);
 
-    public static final List<Planet> ALL = List.of(OVERWORLD, MOON, MARS, SUN, NETHER, IO, EUROPA, GANYMEDE, CALLISTO, TITAN, ENCELADUS);
+    /**
+     * Uranus's five big moons (Dec 6, UranusTerrain draws them; SolarSystem.UranianMoon places
+     * them): airless; Miranda, Ariel and Umbriel a quarter of the Overworld's circumference,
+     * Titania and Oberon half; gravities as SolarSystem.UranianMoon (raised from the real ones,
+     * 0.08-0.38 m/s^2, so walking works).
+     */
+    public static final Planet MIRANDA = new Planet("Miranda", ResourceKey.create(Registries.DIMENSION, SpaceMod.id("miranda")), 0.5 / 11.0, 4096);
+    public static final Planet ARIEL = new Planet("Ariel", ResourceKey.create(Registries.DIMENSION, SpaceMod.id("ariel")), 0.8 / 11.0, 4096);
+    public static final Planet UMBRIEL = new Planet("Umbriel", ResourceKey.create(Registries.DIMENSION, SpaceMod.id("umbriel")), 0.7 / 11.0, 4096);
+    public static final Planet TITANIA = new Planet("Titania", ResourceKey.create(Registries.DIMENSION, SpaceMod.id("titania")), 0.9 / 11.0, 8192);
+    public static final Planet OBERON = new Planet("Oberon", ResourceKey.create(Registries.DIMENSION, SpaceMod.id("oberon")), 0.85 / 11.0, 8192);
+    public static final List<Planet> URANIAN = List.of(MIRANDA, ARIEL, UMBRIEL, TITANIA, OBERON);
+
+    /**
+     * Neptune's moon Triton (Dec 6, TritonTerrain draws it; SolarSystem places it, backwards round
+     * Neptune): half the Overworld's circumference, its real 0.78 m/s^2, airless, a pink polar cap
+     * with geysers, cantaloupe terrain and young plains.
+     */
+    public static final Planet TRITON = new Planet("Triton", ResourceKey.create(Registries.DIMENSION, SpaceMod.id("triton")), 0.78 / 11.0, 8192);
+
+    /**
+     * Pluto and Charon (Dec 6, PlutoTerrain draws them; SolarSystem places them): airless; Pluto a
+     * quarter of the Overworld's circumference with its real 0.62 m/s^2, Sputnik Planitia, ice
+     * mountains and dark Cthulhu; Charon an eighth, 0.45 m/s^2, a red north pole and a canyon belt.
+     */
+    public static final Planet PLUTO = new Planet("Pluto", ResourceKey.create(Registries.DIMENSION, SpaceMod.id("pluto")), 0.62 / 11.0, 4096);
+    public static final Planet CHARON = new Planet("Charon", ResourceKey.create(Registries.DIMENSION, SpaceMod.id("charon")), 0.45 / 11.0, 2048);
+
+    public static final List<Planet> ALL = List.of(OVERWORLD, MOON, MARS, SUN, NETHER, IO, EUROPA, GANYMEDE, CALLISTO, TITAN, ENCELADUS,
+            MIRANDA, ARIEL, UMBRIEL, TITANIA, OBERON, TRITON, PLUTO, CHARON);
+
+    /** Pluto's or Charon's dimension. */
+    public static boolean isPlutonian(@Nullable ResourceKey<Level> dimension) {
+        return PLUTO.dimension().equals(dimension) || CHARON.dimension().equals(dimension);
+    }
+
+    public static boolean isTriton(@Nullable ResourceKey<Level> dimension) {
+        return TRITON.dimension().equals(dimension);
+    }
+
+    /** One of Uranus's moons' dimensions. */
+    public static boolean isUranian(@Nullable ResourceKey<Level> dimension) {
+        for (Planet p : URANIAN) if (p.dimension().equals(dimension)) return true;
+        return false;
+    }
 
     /** One of Saturn's moons' dimensions. */
     public static boolean isKronian(@Nullable ResourceKey<Level> dimension) {
@@ -121,7 +165,8 @@ public final class Planets {
     public static boolean dry(ResourceKey<Level> dimension) {
         return dimension.equals(MOON.dimension()) || dimension.equals(MARS.dimension()) || dimension.equals(SUN.dimension())
                 || dimension.equals(NETHER.dimension()) // the Nether's seas are lava
-                || isJovian(dimension) || dimension.equals(ENCELADUS.dimension()); // Titan has lakes
+                || isJovian(dimension) || dimension.equals(ENCELADUS.dimension()) // Titan has lakes
+                || isUranian(dimension) || isTriton(dimension) || isPlutonian(dimension);
     }
 
     /**

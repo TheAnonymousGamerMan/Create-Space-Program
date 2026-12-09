@@ -154,13 +154,13 @@ public final class LocalSkyRenderer {
         {
             com.spacemod.orbit.SolarSystem sys = Celestial.system();
             com.spacemod.orbit.SolarSystem.Body hb = Celestial.bodyOf(st.planet().dimension());
-            com.spacemod.orbit.SolarSystem.Body g1 = sys.jupiter, g2 = sys.saturn;
-            if (hb != null && hb.position(st.t()).sub(g1.position(st.t())).length() < hb.position(st.t()).sub(g2.position(st.t())).length()) {
-                g1 = sys.saturn;
-                g2 = sys.jupiter;
+            // Uranus too (Dec 6): all three, farthest first
+            java.util.List<com.spacemod.orbit.SolarSystem.Body> giants = new java.util.ArrayList<>(java.util.List.of(sys.jupiter, sys.saturn, sys.uranus, sys.neptune));
+            if (hb != null) {
+                D3 hp = hb.position(st.t());
+                giants.sort(java.util.Comparator.comparingDouble(g -> -hp.sub(g.position(st.t())).length()));
             }
-            drawGasGiant(tess, pose, st, clear, fogSetup, g1);
-            drawGasGiant(tess, pose, st, clear, fogSetup, g2);
+            for (com.spacemod.orbit.SolarSystem.Body g : giants) drawGasGiant(tess, pose, st, clear, fogSetup, g);
         }
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         RenderSystem.disableBlend();
@@ -519,7 +519,10 @@ public final class LocalSkyRenderer {
                     double sn = sunCan.dot(ringN);
                     if (Math.abs(sn) > 1e-4) {
                         double sh = -P.dot(ringN) / sn;
-                        if (sh > 0) shade = 1.0 - 0.75 * com.spacemod.planet.GasGiant.ring(P.fma(sh, sunCan).length() / R)[3];
+                        if (sh > 0) {
+                            D3 Q = P.fma(sh, sunCan);
+                            shade = 1.0 - 0.75 * com.spacemod.planet.GasGiant.ring(j.name, Q.length() / R, Math.atan2(Q.dot(rp[1]), Q.dot(rp[0])))[3];
+                        }
                     }
                 }
                 light[idx] = (float) (Math.min(1.0, Math.max(0.0, Math.min(1.0, lit * 1.2 + 0.05)) * 1.05 + 0.02) * shade);
@@ -585,11 +588,12 @@ public final class LocalSkyRenderer {
                                   D3 rel, D3 e1, D3 e2, double[] d, double alphaBall, D3 sunCan, D3 ringN, D3[] rpCan,
                                   float clear, boolean far) {
         double R = j.radius, dist = rel.length();
-        double ri = com.spacemod.orbit.SolarSystem.RING_INNER, ro = com.spacemod.orbit.SolarSystem.RING_OUTER;
+        double ro = com.spacemod.planet.GasGiant.ringOuter(j);
+        double[] rows = com.spacemod.planet.GasGiant.ringSamples(j, 72); // Uranus (Dec 6): clustered on its narrow rings
         // too small to see: nothing (the ball's bright point is enough)
         if (Math.asin(Math.min(1.0, ro * R / dist)) < Math.toRadians(0.05)) return;
         com.spacemod.planet.GlobeFrame.Axes axes = st.axes();
-        int nr = 72, ns = 360;
+        int nr = rows.length - 1, ns = 360;
         float[] pos = new float[(nr + 1) * ns * 3], col = new float[(nr + 1) * ns * 4];
         double[] depth = new double[(nr + 1) * ns];
         boolean[] ok = new boolean[(nr + 1) * ns];
@@ -600,10 +604,12 @@ public final class LocalSkyRenderer {
         double tilt = Math.abs(sunCan.dot(nCan));
         double sunLight = (litSide ? 0.35 + 0.65 * Math.min(1.0, tilt * 4) : 0.25 + 0.25 * Math.min(1.0, tilt * 4));
         for (int i = 0; i <= nr; i++) {
-            double rr = ri + (ro - ri) * i / nr;
-            float[] c = com.spacemod.planet.GasGiant.ring(rr);
+            double rr = rows[i];
+            float[] c0 = com.spacemod.planet.GasGiant.ring(j.name, rr);
+            boolean arcs = com.spacemod.planet.GasGiant.NEPTUNE.equals(j.name); // Neptune's arcs vary round the ring
             for (int k = 0; k < ns; k++) {
                 double ph = 2 * Math.PI * k / ns, cp = Math.cos(ph), sp = Math.sin(ph);
+                float[] c = arcs ? com.spacemod.planet.GasGiant.ring(j.name, rr, ph) : c0;
                 D3 off = e1.scale(cp * rr * R).add(e2.scale(sp * rr * R));
                 D3 p = rel.add(off);
                 double pl = p.length();

@@ -37,7 +37,11 @@ public abstract class LevelWeatherMixin {
         return id.equals(SpaceMod.id("space")) || id.equals(SpaceMod.id("moon")) || id.equals(SpaceMod.id("mars")) || id.equals(SpaceMod.id("sun"))
                 || id.equals(net.minecraft.world.level.Level.NETHER.location())
                 || id.equals(SpaceMod.id("io")) || id.equals(SpaceMod.id("europa")) || id.equals(SpaceMod.id("ganymede")) || id.equals(SpaceMod.id("callisto"))
-                || id.equals(SpaceMod.id("titan")) || id.equals(SpaceMod.id("enceladus")); // Saturn's moons (Dec 6): no water weather
+                || id.equals(SpaceMod.id("titan")) || id.equals(SpaceMod.id("enceladus")) // Saturn's moons (Dec 6): no water weather
+                || id.equals(SpaceMod.id("miranda")) || id.equals(SpaceMod.id("ariel")) || id.equals(SpaceMod.id("umbriel"))
+                || id.equals(SpaceMod.id("titania")) || id.equals(SpaceMod.id("oberon")) // Uranus's moons (Dec 6)
+                || id.equals(SpaceMod.id("triton")) // Neptune's (Dec 6)
+                || id.equals(SpaceMod.id("pluto")) || id.equals(SpaceMod.id("charon")); // Pluto and Charon (Dec 6)
     }
 
     @Inject(method = "getRainLevel", at = @At("HEAD"), cancellable = true)

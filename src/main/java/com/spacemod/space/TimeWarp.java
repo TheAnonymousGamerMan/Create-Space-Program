@@ -355,7 +355,7 @@ public final class TimeWarp {
         if (c == null || c.latest == null) return "Your ship has no orbit yet (it needs a Flight Computer, and a moment).";
         SolarSystem sys = Celestial.system();
         SolarSystem.Body asked = sys.byName(targetName);
-        if (asked == null || asked == sys.sun) return "Unknown destination: " + targetName + " (moon, mars, nether, jupiter, io, europa, ganymede, callisto, saturn, titan, enceladus, overworld).";
+        if (asked == null || asked == sys.sun) return "Unknown destination: " + targetName + " (moon, mars, nether, jupiter, io, europa, ganymede, callisto, saturn, titan, enceladus, uranus, miranda, ariel, umbriel, titania, oberon, neptune, triton, pluto, charon, overworld).";
         SolarSystem.Body home = homeOf(p, c, sys);
         if (home == null) return "Where are you? (no reference body)";
         for (PlanJob j : PLANS) if (j.player() == p) return "Already planning...";
@@ -517,7 +517,7 @@ public final class TimeWarp {
                                 .executes(c -> say(c, request(c.getSource().getPlayerOrException(), snap(DoubleArgumentType.getDouble(c, "rate")), "", 0)))))
                 .then(Commands.literal("plan")
                         .then(Commands.argument("body", StringArgumentType.word())
-                                .suggests((c, b) -> { b.suggest("mars"); b.suggest("jupiter"); b.suggest("io"); b.suggest("europa"); b.suggest("ganymede"); b.suggest("callisto"); b.suggest("saturn"); b.suggest("titan"); b.suggest("enceladus"); b.suggest("nether"); b.suggest("moon"); b.suggest("overworld"); return b.buildFuture(); })
+                                .suggests((c, b) -> { b.suggest("mars"); b.suggest("jupiter"); b.suggest("io"); b.suggest("europa"); b.suggest("ganymede"); b.suggest("callisto"); b.suggest("saturn"); b.suggest("titan"); b.suggest("enceladus"); for (String u : new String[]{"uranus", "miranda", "ariel", "umbriel", "titania", "oberon", "neptune", "triton", "pluto", "charon"}) b.suggest(u); b.suggest("nether"); b.suggest("moon"); b.suggest("overworld"); return b.buildFuture(); })
                                 .executes(c -> say(c, plan(c.getSource().getPlayerOrException(), StringArgumentType.getString(c, "body"), Double.NaN)))
                                 .then(Commands.argument("periapsis", DoubleArgumentType.doubleArg(0, 1e6))
                                         .executes(c -> say(c, plan(c.getSource().getPlayerOrException(), StringArgumentType.getString(c, "body"),
@@ -551,6 +551,21 @@ public final class TimeWarp {
         return say(c, sb.toString());
     }
 
+    /**
+     * A warp request's goal and seconds: "time:<seconds>" (the map's "Warp here", Dec 8) is the
+     * "time" goal that many seconds ahead (0 if the number is bad: then refused as too short); any
+     * other goal as it is, with 0 seconds.
+     */
+    public static Object[] goalSeconds(String goal) {
+        if (goal != null && goal.startsWith("time:")) {
+            double secs;
+            try { secs = Double.parseDouble(goal.substring(5)); } catch (NumberFormatException e) { secs = 0; }
+            if (!Double.isFinite(secs)) secs = 0;
+            return new Object[]{"time", secs};
+        }
+        return new Object[]{goal == null ? "" : goal, 0.0};
+    }
+
     /** Client -> server: warp at a rate (1 = stop), or to a goal. */
     public record Request(double rate, String goal) implements CustomPacketPayload {
         public static final Type<Request> TYPE = new Type<>(SpaceMod.id("warp_request"));
@@ -570,7 +585,11 @@ public final class TimeWarp {
         var r = event.registrar("1").optional();
         r.playToServer(Request.TYPE, Request.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) ctx.enqueueWork(() -> {
-                String answer = request(sp, p.goal().isEmpty() ? snap(p.rate()) : p.rate(), p.goal(), 0);
+                // "time:<seconds>": the map's "Warp here" on a point of your orbit (Dec 8)
+                Object[] gs = goalSeconds(p.goal());
+                String goal = (String) gs[0];
+                double secs = (Double) gs[1];
+                String answer = request(sp, goal.isEmpty() ? snap(p.rate()) : p.rate(), goal, secs);
                 // refusals in the log too (Nov 30: "warp to node" did nothing and the reason was only on screen)
                 if (answer.startsWith("No ") || answer.startsWith("Time warp works") || answer.startsWith("The node") || answer.startsWith("Your ship"))
                     SpaceMod.LOGGER.info("[warp] {} asked for {} {}: {}", sp.getScoreboardName(), rateName(p.rate()), p.goal(), answer);

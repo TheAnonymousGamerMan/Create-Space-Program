@@ -104,7 +104,9 @@ public final class HandOff {
         // Mars: above its air (110 m) and its volcanoes (about 60 m on a 4096 world, 140 m on 16384), Nov 30
         // Jupiter (Dec 6, no dimension): only where time warp stops on the way down, above its air
         // Saturn's airless Enceladus too (Dec 6); Titan has air to the build limit, like the Overworld: 600
-        return b.name.equals("Moon") || com.spacemod.planet.Planets.isJovian(Planets.dimensionNamed(b.name)) || b.name.equals("Enceladus") ? 300 : b.name.equals("Mars") ? 250 : com.spacemod.planet.GasGiant.is(b) ? com.spacemod.planet.GasGiant.HUP : 600;
+        return b.name.equals("Moon") || com.spacemod.planet.Planets.isJovian(Planets.dimensionNamed(b.name)) || b.name.equals("Enceladus")
+                || com.spacemod.planet.Planets.isUranian(Planets.dimensionNamed(b.name)) || b.name.equals("Triton")
+                || b.name.equals("Pluto") || b.name.equals("Charon") ? 300 : b.name.equals("Mars") ? 250 : com.spacemod.planet.GasGiant.is(b) ? com.spacemod.planet.GasGiant.HUP : 600;
     }
 
     /** Altitude at which a ship in space comes down into the planet's dimension (40 m under hUp, so it can't flip back and forth). */

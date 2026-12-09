@@ -18,6 +18,10 @@ public final class GasGiant {
     public static final String NAME = "Jupiter";
     /** Saturn (Dec 6): the second gas giant, the same rules (air, push-back), paler bands and its rings. */
     public static final String SATURN = "Saturn";
+    /** Uranus (Dec 6): the third, on its side (98 degrees), pale cyan with faint bands and narrow dark rings. */
+    public static final String URANUS = "Uranus";
+    /** Neptune (Dec 6): the fourth, deep blue with the Great Dark Spot, faint rings with bright arcs. */
+    public static final String NEPTUNE = "Neptune";
     /** The air (Atmosphere.of): density at the cloud tops, scale height, ceiling (m above the cloud tops). */
     public static final double AIR_DENSITY = 0.06, AIR_SCALE_HEIGHT = 80, AIR_CEILING = 520;
     /** Hand-off-style heights: warp stops above HUP - 20 on the way down (TimeWarp.floorAlt), above the air. */
@@ -29,19 +33,194 @@ public final class GasGiant {
         return b != null && is(b.name);
     }
 
-    /** Jupiter or Saturn, by body name. */
+    /** Jupiter, Saturn or Uranus, by body name. */
     public static boolean is(String name) {
-        return NAME.equals(name) || SATURN.equals(name);
+        return NAME.equals(name) || SATURN.equals(name) || URANUS.equals(name) || NEPTUNE.equals(name);
     }
 
-    /** Whether a body has rings (Saturn). */
+    /** Whether a body has rings (Saturn, Uranus, Neptune). */
     public static boolean ringed(SolarSystem.Body b) {
-        return b != null && SATURN.equals(b.name);
+        return b != null && (SATURN.equals(b.name) || URANUS.equals(b.name) || NEPTUNE.equals(b.name));
     }
 
-    /** The cloud colour of a gas giant by name (Jupiter's or Saturn's). */
+    /** Inner edge of a ringed giant's rings, in its radii. */
+    public static double ringInner(SolarSystem.Body b) {
+        return URANUS.equals(b.name) ? URANUS_RING_INNER : NEPTUNE.equals(b.name) ? NEPTUNE_RING_INNER : SolarSystem.RING_INNER;
+    }
+
+    /** Outer edge of a ringed giant's rings, in its radii. */
+    public static double ringOuter(SolarSystem.Body b) {
+        return URANUS.equals(b.name) ? URANUS_RING_OUTER : NEPTUNE.equals(b.name) ? NEPTUNE_RING_OUTER : SolarSystem.RING_OUTER;
+    }
+
+    /** Neptune's rings: from the Galle ring (1.69 radii) to the Adams ring (2.54), edges with a little room. */
+    public static final double NEPTUNE_RING_INNER = 1.64, NEPTUNE_RING_OUTER = 2.58;
+
+    /** Uranus's rings: from ring 6 (1.64 radii) to the epsilon ring (2.00), edges with a little room. */
+    public static final double URANUS_RING_INNER = 1.62, URANUS_RING_OUTER = 2.02;
+
+    /**
+     * The radii (in the giant's radii) at which to sample its rings for drawing, sorted: Saturn's
+     * evenly (n + 1 of them); Uranus's clustered on each narrow ring (7 across each), so a few
+     * dozen rows show rings a hundredth of a radius wide, with nothing drawn in the gaps.
+     */
+    public static double[] ringSamples(SolarSystem.Body b, int n) {
+        if (NEPTUNE.equals(b.name)) {
+            // the broad faint Galle (1.67-1.76) and Lassell (2.16-2.30) rings evenly, the narrow
+            // Le Verrier (2.148), Arago (2.31) and Adams (2.541) rings 7 rows across each
+            java.util.TreeSet<Double> rows = new java.util.TreeSet<>();
+            for (int k = 0; k <= 6; k++) rows.add(1.66 + 0.11 * k / 6.0);
+            for (int k = 0; k <= 7; k++) rows.add(2.165 + 0.135 * k / 7.0);
+            for (double[] r : new double[][]{{2.148, 0.006}, {2.31, 0.005}, {2.541, 0.007}})
+                for (int k = 0; k < 7; k++) rows.add(r[0] + r[1] * 2.2 * (k - 3) / 3.0);
+            double[] out = new double[rows.size()];
+            int i = 0;
+            for (double r : rows) out[i++] = r;
+            return out;
+        }
+        if (URANUS.equals(b.name)) {
+            double[] c = URANUS_RING_CENTRES, w = URANUS_RING_HALF;
+            double[] out = new double[c.length * 7];
+            for (int i = 0; i < c.length; i++)
+                for (int k = 0; k < 7; k++) out[i * 7 + k] = c[i] + w[i] * 2.2 * (k - 3) / 3.0;
+            return out;
+        }
+        double ri = ringInner(b), ro = ringOuter(b);
+        double[] out = new double[n + 1];
+        for (int i = 0; i <= n; i++) out[i] = ri + (ro - ri) * i / n;
+        return out;
+    }
+
+    /** Uranus's rings: centres (radii) and half widths as drawn (6, 5, 4, alpha, beta, eta, gamma, delta, epsilon). */
+    static final double[] URANUS_RING_CENTRES = {1.637, 1.652, 1.666, 1.750, 1.786, 1.834, 1.863, 1.900, 2.000};
+    static final double[] URANUS_RING_HALF = {0.004, 0.004, 0.004, 0.005, 0.005, 0.004, 0.004, 0.005, 0.008};
+    static final double[] URANUS_RING_OPACITY = {0.40, 0.40, 0.45, 0.55, 0.50, 0.30, 0.50, 0.55, 0.80};
+
+    /** The rings of a ringed giant by name, {r, g, b, opacity} at rr of its radii (Neptune's arcs left out). */
+    public static float[] ring(String name, double rr) {
+        return ring(name, rr, Double.NaN);
+    }
+
+    /**
+     * The rings by name at rr of its radii and phi, the angle round the ring plane from its first
+     * axis (GasGiant.ringPlane, radians): only Neptune's depend on it (the Adams ring's arcs); NaN
+     * leaves the arcs out.
+     */
+    public static float[] ring(String name, double rr, double phi) {
+        if (NEPTUNE.equals(name)) return neptuneRing(rr, phi);
+        return URANUS.equals(name) ? uranusRing(rr) : ring(rr);
+    }
+
+    /** The Adams ring's arcs (Courage, Liberte, Egalite, Fraternite): from and to, degrees round the ring. */
+    static final double[][] NEPTUNE_ARCS = {{0, 2}, {8, 14}, {18, 25}, {29, 39}};
+
+    /**
+     * Neptune's rings (Dec 6, look only): very faint dusty reddish-grey rings, the broad Galle ring
+     * (1.67-1.76), the narrow Le Verrier ring (2.148), the broad faint Lassell ring out to the narrow
+     * Arago ring (2.31) and the narrow Adams ring (2.541) with its four bright arcs over 40 degrees.
+     */
+    public static float[] neptuneRing(double rr, double phi) {
+        if (rr < NEPTUNE_RING_INNER || rr > NEPTUNE_RING_OUTER) return new float[]{0, 0, 0, 0};
+        double op = 0;
+        op = Math.max(op, 0.06 * smooth((rr - 1.67) / 0.01) * smooth((1.76 - rr) / 0.01)); // Galle
+        op = Math.max(op, 0.04 * smooth((rr - 2.15) / 0.01) * smooth((2.31 - rr) / 0.005)); // Lassell
+        op = Math.max(op, 0.28 * Math.exp(-Math.pow((rr - 2.148) / 0.006, 4))); // Le Verrier
+        op = Math.max(op, 0.15 * Math.exp(-Math.pow((rr - 2.31) / 0.005, 4))); // Arago
+        double adams = Math.exp(-Math.pow((rr - 2.541) / 0.007, 4));
+        double arc = 0;
+        if (!Double.isNaN(phi)) {
+            double deg = ((Math.toDegrees(phi) % 360) + 360) % 360;
+            for (double[] a : NEPTUNE_ARCS) arc = Math.max(arc, smooth((deg - a[0]) / 1.0) * smooth((a[1] - deg) / 1.0));
+        }
+        op = Math.max(op, (0.25 + 0.55 * arc) * adams);
+        float g = (float) (0.46 + 0.12 * arc * adams);
+        return new float[]{g, g * 0.92F, g * 0.86F, (float) Math.max(0, Math.min(1, op))};
+    }
+
+    /**
+     * Uranus's rings (Dec 6, look only): narrow dark grey rings (6, 5, 4, alpha, beta, eta, gamma,
+     * delta) and the brighter, wider epsilon ring at 2.00 radii, with near-empty gaps between.
+     * Real ones are a few km wide; each is drawn at least 0.008 radii wide so it shows.
+     */
+    public static float[] uranusRing(double rr) {
+        if (rr < URANUS_RING_INNER || rr > URANUS_RING_OUTER) return new float[]{0, 0, 0, 0};
+        double op = 0;
+        for (int i = 0; i < URANUS_RING_CENTRES.length; i++) {
+            double x = (rr - URANUS_RING_CENTRES[i]) / URANUS_RING_HALF[i];
+            op = Math.max(op, URANUS_RING_OPACITY[i] * Math.exp(-x * x * x * x));
+        }
+        double eps = Math.exp(-sq((rr - 2.0) / 0.01));
+        float g = (float) (0.42 + 0.14 * eps);
+        double edge = smooth((rr - URANUS_RING_INNER) / 0.005) * smooth((URANUS_RING_OUTER - rr) / 0.005);
+        return new float[]{g, g, g + 0.03F, (float) Math.max(0, Math.min(1, op * edge))};
+    }
+
+    /** The cloud colour of a gas giant by name (Jupiter's, Saturn's or Uranus's). */
     public static int colour(String name, double lat, double lon) {
+        if (URANUS.equals(name)) return uranusColour(lat, lon);
+        if (NEPTUNE.equals(name)) return neptuneColour(lat, lon);
         return SATURN.equals(name) ? saturnColour(lat, lon) : colour(lat, lon);
+    }
+
+    /**
+     * Neptune's clouds (Dec 6): a deep azure blue with soft darker and lighter bands, a darker band
+     * round the south pole, the Great Dark Spot at 22 degrees south with white high clouds along its
+     * edge, a small bright "Scooter" further south and thin white streaks in the mid latitudes.
+     */
+    public static int neptuneColour(double lat, double lon) {
+        double deg = Math.toDegrees(lat);
+        double wob = 0.6 * Math.sin(lon * 4 + deg * 0.13);
+        double d = deg + wob;
+        double band = 0.5 + 0.5 * Math.sin(d * 0.16 + 0.4) * Math.cos(d * 0.05);
+        double r = 0.30 - 0.05 * band, g = 0.47 - 0.06 * band, bl = 0.84 - 0.05 * band;
+        // a darker band round the south pole at 60-70 S
+        double south = Math.exp(-sq((deg + 64) / 5)) * 0.5;
+        r += (0.18 - r) * south;
+        g += (0.30 - g) * south;
+        bl += (0.66 - bl) * south;
+        // the Great Dark Spot and its white companion clouds
+        double dl = wrap(lon - 0.9), sx = dl / Math.toRadians(17), sy = (deg + 22) / 6.0;
+        double rr = sx * sx + sy * sy;
+        double spot = Math.exp(-rr * 1.5);
+        r += (0.12 - r) * spot;
+        g += (0.20 - g) * spot;
+        bl += (0.50 - bl) * spot;
+        double comp = Math.exp(-sq((sy + 1.5) / 0.35) - sq(sx / 1.3)) * 0.9; // along its south edge
+        // the Scooter and thin streaks
+        double scooter = Math.exp(-sq(wrap(lon + 1.7) / 0.08) - sq((deg + 42) / 1.5));
+        double streak = Math.max(Math.exp(-sq((deg - 27) / 0.8)), Math.exp(-sq((deg + 50) / 0.7))) * (0.5 + 0.5 * Math.sin(lon * 3 + 1.1));
+        double w = Math.max(Math.max(comp, scooter * 0.9), streak * 0.6);
+        r += (0.92 - r) * w;
+        g += (0.95 - g) * w;
+        bl += (0.98 - bl) * w;
+        return clamp255(r) << 16 | clamp255(g) << 8 | clamp255(bl);
+    }
+
+    /**
+     * Uranus's clouds (Dec 6): an almost plain pale cyan, faint bands a few percent darker, a
+     * brighter polar cap and collar towards each pole and a few small bright clouds.
+     */
+    public static int uranusColour(double lat, double lon) {
+        double deg = Math.toDegrees(lat);
+        double wob = 0.4 * Math.sin(lon * 3 + deg * 0.11);
+        double d = deg + wob;
+        double band = 0.5 + 0.5 * Math.sin(d * 0.21) * Math.cos(d * 0.07);
+        double r = 0.66 - 0.04 * band, g = 0.87 - 0.03 * band, bl = 0.90 - 0.02 * band;
+        // brighter, whiter towards the poles (the polar caps and collars)
+        double cap = smooth((Math.abs(deg) - 55) / 25);
+        double collar = Math.exp(-sq((Math.abs(deg) - 50) / 3)) * 0.5;
+        double w = Math.max(cap * 0.7, collar);
+        r += (0.82 - r) * w;
+        g += (0.93 - g) * w;
+        bl += (0.94 - bl) * w;
+        // a few bright clouds in the mid latitudes
+        double c1 = Math.exp(-sq(wrap(lon - 1.1) / 0.12) - sq((deg - 32) / 2.5));
+        double c2 = Math.exp(-sq(wrap(lon + 2.0) / 0.09) - sq((deg + 27) / 2.0));
+        double c = Math.max(c1, c2) * 0.8;
+        r += (0.95 - r) * c;
+        g += (0.98 - g) * c;
+        bl += (0.98 - bl) * c;
+        return clamp255(r) << 16 | clamp255(g) << 8 | clamp255(bl);
     }
 
     /**

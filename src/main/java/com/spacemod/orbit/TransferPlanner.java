@@ -70,6 +70,7 @@ public final class TransferPlanner {
         }
 
         List<double[]> ranges = new ArrayList<>(); // {from, to, window}
+        List<double[]> spare = new ArrayList<>(); // more windows, tried only when all of ranges fail (Dec 8)
         if (sibling) {
             // The speed the craft keeps when it leaves home's sphere of influence is what carries it to
             // the target: aim it at the Hohmann excess speed. On these small worlds home's gravity is
@@ -87,14 +88,25 @@ public final class TransferPlanner {
             double syn = sys.synodic(home, target);
             double first = t + 0.5 * P + esc;
             int nScan = 360;
-            double[] d = new double[nScan + 1];
+            double[] d = new double[nScan + 1], dTilt = new double[nScan + 1], tiltAt = new double[nScan + 1];
+            // a target whose orbit is tilted against home's (Pluto, 17 degrees, Dec 6): also try ways
+            // out tipped above and below home's orbit plane, so the stand-in path can rise to it
+            double tipped = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, home.orbit.pole().dot(target.orbit.pole())))));
+            double[] tilts = tipped > 2 ? new double[]{0, -0.15, 0.15, -0.3, 0.3, -0.5, 0.5, -0.75, 0.75, -1.0, 1.0} : new double[]{0};
+            double[][] dEach = new double[tilts.length][nScan + 1]; // every tilt's own closest approach (Dec 8)
             for (int i = 0; i <= nScan; i++) {
                 double tl = first + syn * i / nScan;
                 D3 vh0 = home.velocity(tl);
-                D3 way = vh0.normalize().scale(x.outward()); // inward (to the Nether, Dec 5): against home's motion
-                SolarSystem.State s0 = new SolarSystem.State(tl, home.position(tl).add(way.scale(home.soi)),
-                        vh0.add(way.scale(vLeave)), home.parent);
-                d[i] = x.closest(s0, s0.t() + x.horizon());
+                dTilt[i] = Double.POSITIVE_INFINITY;
+                for (double b : tilts) {
+                    D3 way = tiltedWay(home, tl, b).scale(x.outward()); // inward (to the Nether, Dec 5): against home's motion
+                    SolarSystem.State s0 = new SolarSystem.State(tl, home.position(tl).add(way.scale(home.soi)),
+                            vh0.add(way.scale(vLeave)), home.parent);
+                    double c = x.closest(s0, s0.t() + x.horizon());
+                    for (int k = 0; k < tilts.length; k++) if (tilts[k] == b) dEach[k][i] = c;
+                    if (b == 0) d[i] = c;
+                    else if (c < dTilt[i]) { dTilt[i] = c; tiltAt[i] = b; }
+                }
             }
             // the three best local minima (the earliest good one is usually the first window)
             List<Integer> minima = new ArrayList<>();
@@ -105,17 +117,52 @@ public final class TransferPlanner {
             minima.sort((i, j) -> Double.compare(d[i], d[j]));
             for (int k = 0; k < Math.min(3, minima.size()); k++) {
                 double leave = first + syn * minima.get(k) / nScan, burnAt = leave - esc;
-                ranges.add(new double[]{burnAt - 0.6 * P, burnAt + 0.6 * P, leave});
+                ranges.add(new double[]{burnAt - 0.6 * P, burnAt + 0.6 * P, leave, 0});
+            }
+            // then the tipped ways out (a tilted target only): tried after the flat ones, kept if
+            // they are cheaper or the flat ones miss
+            if (tilts.length > 1) {
+                List<Integer> tm = new ArrayList<>();
+                for (int i = 0; i <= nScan; i++) {
+                    boolean min = (i == 0 || dTilt[i] <= dTilt[i - 1]) && (i == nScan || dTilt[i] <= dTilt[i + 1]);
+                    if (min) tm.add(i);
+                }
+                tm.sort((i, j) -> Double.compare(dTilt[i], dTilt[j]));
+                for (int k = 0; k < Math.min(3, tm.size()); k++) {
+                    double leave = first + syn * tm.get(k) / nScan, burnAt = leave - esc;
+                    ranges.add(new double[]{burnAt - 0.6 * P, burnAt + 0.6 * P, leave, tiltAt[tm.get(k)]});
+                }
+                // spare windows (Dec 8: from Pluto, inward plans to the Overworld or Mars sometimes
+                // missed by 80-400 km): each tilt's own two best minima, nearest first
+                List<double[]> cand = new ArrayList<>();
+                for (int k = 0; k < tilts.length; k++) {
+                    double[] dk = dEach[k];
+                    List<Integer> mk = new ArrayList<>();
+                    for (int i = 0; i <= nScan; i++) {
+                        boolean min = (i == 0 || dk[i] <= dk[i - 1]) && (i == nScan || dk[i] <= dk[i + 1]);
+                        if (min) mk.add(i);
+                    }
+                    mk.sort((i, j) -> Double.compare(dk[i], dk[j]));
+                    for (int q = 0; q < Math.min(2, mk.size()); q++) cand.add(new double[]{dk[mk.get(q)], mk.get(q), tilts[k]});
+                }
+                cand.sort((u, w) -> Double.compare(u[0], w[0]));
+                for (double[] cnd : cand) {
+                    double leave = first + syn * cnd[1] / nScan, burnAt = leave - esc;
+                    boolean dup = false;
+                    for (double[] r : ranges) if (Math.abs(r[2] - leave) < 0.02 * syn && r[3] == cnd[2]) dup = true;
+                    if (!dup) spare.add(new double[]{burnAt - 0.6 * P, burnAt + 0.6 * P, leave, cnd[2]});
+                    if (spare.size() >= 8) break;
+                }
             }
         } else {
             double from = t + Math.min(60, 0.25 * P);
-            ranges.add(new double[]{from, from + 1.3 * synodic(P, target.orbit.period()), Double.NaN});
+            ranges.add(new double[]{from, from + 1.3 * synodic(P, target.orbit.period()), Double.NaN, 0});
         }
 
         Plan best = null;
         double bestScore = Double.POSITIVE_INFINITY;
         for (double[] range : ranges) {
-            Plan q = refine(x, range[0], range[1], range[2], P, 96);
+            Plan q = refine(x, range[0], range[1], range[2], range[3], P, 96);
             // a good plan beats any failed one; among good ones the cheapest, then the earliest
             double score = (q.ok() ? 0 : 1e9 + q.missKm()) + q.dv() + 1e-4 * (q.nodeTime() - t);
             if (score < bestScore) { bestScore = score; best = q; }
@@ -124,12 +171,19 @@ public final class TransferPlanner {
                 if (q.dv() < 1.15 * Math.sqrt(Math.pow(x.vInf, 2) + 2 * home.mu / r0.length()) - Math.sqrt(home.mu / r0.length()) + 2) break;
             }
         }
+        // nothing found: the spare windows (other tilts and minima; Dec 8, tilted targets only)
+        for (double[] range : spare) {
+            if (best != null && best.ok()) break;
+            Plan q = refine(x, range[0], range[1], range[2], range[3], P, 96);
+            double score = (q.ok() ? 0 : 1e9 + q.missKm()) + q.dv() + 1e-4 * (q.nodeTime() - t);
+            if (score < bestScore) { bestScore = score; best = q; }
+        }
         // nothing found: try again, scanning on other grids (the search can settle in a poor corner;
         // Nov 30: from a polar orbit about a third of repeated plans missed)
         for (int steps : new int[]{151, 67, 233}) {
             if (best != null && best.ok()) break;
             for (double[] range : ranges) {
-                Plan q = refine(x, range[0], range[1], range[2], P, steps);
+                Plan q = refine(x, range[0], range[1], range[2], range[3], P, steps);
                 double score = (q.ok() ? 0 : 1e9 + q.missKm()) + q.dv() + 1e-4 * (q.nodeTime() - t);
                 if (score < bestScore) { bestScore = score; best = q; }
                 if (q.ok()) break;
@@ -138,7 +192,18 @@ public final class TransferPlanner {
         return best;
     }
 
-    private static Plan refine(Ctx x, double from, double to, double windowTime, double P, int steps) {
+    /**
+     * Home's direction of motion at t, tipped by b radians out of its orbit plane (towards its
+     * orbit's north for b > 0): the way out for a target on a tilted orbit (Dec 6, Pluto).
+     */
+    static D3 tiltedWay(SolarSystem.Body home, double t, double b) {
+        D3 v = home.velocity(t).normalize();
+        if (b == 0) return v;
+        D3 n = home.orbit.pole().negate(); // the orbit's north (pole() points along -Y of its plane)
+        return v.scale(Math.cos(b)).add(n.scale(Math.sin(b))).normalize();
+    }
+
+    private static Plan refine(Ctx x, double from, double to, double windowTime, double tilt, double P, int steps) {
         SolarSystem.Body target = x.target;
 
         // 1. scan node times; the target's gravity ignored. Siblings: at each time the burn that puts the
@@ -146,7 +211,7 @@ public final class TransferPlanner {
         // inclined parking orbits work too); a moon: a vis-viva prograde burn up to its distance
         double best = Double.POSITIVE_INFINITY;
         double[] p = {from, 0, 0, 0};
-        D3 out = Double.isFinite(windowTime) ? x.home.velocity(windowTime).normalize().scale(x.outward()) : null;
+        D3 out = Double.isFinite(windowTime) ? tiltedWay(x.home, windowTime, tilt).scale(x.outward()) : null;
         x.dvRef = Math.max(1, Math.abs(guessPrograde(x, from)));
         for (int i = 0; i <= steps; i++) {
             double tb = from + (to - from) * i / steps;

@@ -394,6 +394,8 @@ public final class WorldMapScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
         this.mouseX = mouseX;
         this.mouseY = mouseY;
         followSpin(partialTick);
@@ -831,7 +833,11 @@ public final class WorldMapScreen extends Screen {
             if (r < 2.5) {
                 int col = b.parent == null ? 0xFFFFF2C0 : b.name.equals("Moon") ? 0xFFB8B8B8 : b.name.equals("Mars") ? 0xFFD0603A : b.name.equals("Nether") ? 0xFFB02A1E : b.name.equals("Jupiter") ? 0xFFD8B48A : b.name.equals("Io") ? 0xFFD8BE45
                         : b.name.equals("Europa") ? 0xFFE6EAEC : b.name.equals("Ganymede") ? 0xFF9A948C : b.name.equals("Callisto") ? 0xFF6A6058
-                        : b.name.equals("Saturn") ? 0xFFE2CC98 : b.name.equals("Titan") ? 0xFFD89A40 : b.name.equals("Enceladus") ? 0xFFF4F8FC : 0xFF5C8CFF;
+                        : b.name.equals("Saturn") ? 0xFFE2CC98 : b.name.equals("Titan") ? 0xFFD89A40 : b.name.equals("Enceladus") ? 0xFFF4F8FC
+                        : b.name.equals("Uranus") ? 0xFFA8DCE4 : b.name.equals("Miranda") ? 0xFFB0B0AC : b.name.equals("Ariel") ? 0xFFC4C4C0
+                        : b.name.equals("Umbriel") ? 0xFF5E5E5C : b.name.equals("Titania") ? 0xFFB4ACA4 : b.name.equals("Oberon") ? 0xFF8C847C
+                        : b.name.equals("Neptune") ? 0xFF4C78D8 : b.name.equals("Triton") ? 0xFFE0C8C0
+                        : b.name.equals("Pluto") ? 0xFFD0B49C : b.name.equals("Charon") ? 0xFFA0A0A0 : 0xFF5C8CFF;
                 int d = b.parent == null ? 3 : 2;
                 g.fill((int) sx - d, (int) sy - d, (int) sx + d + 1, (int) sy + d + 1, col);
             } else {
@@ -1089,7 +1095,8 @@ public final class WorldMapScreen extends Screen {
      * it. c: the map's centre (canonical); occluder: the home globe's radius when it hides things.
      */
     private void drawMapRings(GuiGraphics g, com.spacemod.orbit.SolarSystem.Body b, double t, com.spacemod.orbit.D3 c, boolean far, double occluder) {
-        double R = b.radius, ri = com.spacemod.orbit.SolarSystem.RING_INNER, ro = com.spacemod.orbit.SolarSystem.RING_OUTER;
+        double R = b.radius, ro = com.spacemod.planet.GasGiant.ringOuter(b);
+        double[] rows = com.spacemod.planet.GasGiant.ringSamples(b, 48); // Uranus (Dec 6): clustered on its narrow rings
         if (ro * R / scale < 2.5) return;
         com.spacemod.orbit.D3[] rp = com.spacemod.planet.GasGiant.ringPlane(b);
         com.spacemod.orbit.D3 centre = b.position(t).sub(c);
@@ -1098,14 +1105,16 @@ public final class WorldMapScreen extends Screen {
         double tilt = Math.abs(sunDir.dot(nCan)), light = 0.4 + 0.6 * Math.min(1.0, tilt * 4);
         double[] q0 = view(centre, t);
         double cx = width / 2.0, cy = height / 2.0;
-        int nr = 48, ns = 288;
+        int nr = rows.length - 1, ns = 288;
         float[] px = new float[(nr + 1) * ns * 2], col = new float[(nr + 1) * ns * 4];
         boolean[] back = new boolean[(nr + 1) * ns];
         for (int i = 0; i <= nr; i++) {
-            double rr = ri + (ro - ri) * i / nr;
-            float[] rc = com.spacemod.planet.GasGiant.ring(rr);
+            double rr = rows[i];
+            float[] rc0 = com.spacemod.planet.GasGiant.ring(b.name, rr);
+            boolean arcs = com.spacemod.planet.GasGiant.NEPTUNE.equals(b.name); // Neptune's arcs vary round the ring
             for (int k = 0; k < ns; k++) {
                 double ph = 2 * Math.PI * k / ns;
+                float[] rc = arcs ? com.spacemod.planet.GasGiant.ring(b.name, rr, ph) : rc0;
                 com.spacemod.orbit.D3 off = rp[0].scale(Math.cos(ph) * rr * R).add(rp[1].scale(Math.sin(ph) * rr * R));
                 double[] q = view(centre.add(off), t);
                 int idx = i * ns + k;
@@ -1703,13 +1712,27 @@ public final class WorldMapScreen extends Screen {
         String[] targets = home.equals("Jupiter") ? new String[]{"Io", "Europa", "Ganymede", "Callisto", "Saturn"}
                 : home.equals("Io") || home.equals("Europa") || home.equals("Ganymede") || home.equals("Callisto")
                 ? new String[]{"Io", "Europa", "Ganymede", "Callisto", "Jupiter"}
-                : home.equals("Saturn") ? new String[]{"Titan", "Enceladus", "Jupiter"}
+                : home.equals("Saturn") ? new String[]{"Titan", "Enceladus", "Jupiter", "Uranus"}
                 : home.equals("Titan") || home.equals("Enceladus") ? new String[]{"Titan", "Enceladus", "Saturn"}
-                : new String[]{"Moon", "Mars", "Nether", "Jupiter", "Saturn", "Overworld"};
+                // round Uranus (Dec 6): its five moons
+                : home.equals("Uranus") ? new String[]{"Miranda", "Ariel", "Umbriel", "Titania", "Oberon", "Saturn", "Neptune"}
+                : java.util.List.of("Miranda", "Ariel", "Umbriel", "Titania", "Oberon").contains(home)
+                ? new String[]{"Miranda", "Ariel", "Umbriel", "Titania", "Oberon", "Uranus"}
+                // round Neptune (Dec 6): Triton
+                : home.equals("Neptune") ? new String[]{"Triton", "Uranus", "Pluto"}
+                : home.equals("Triton") ? new String[]{"Neptune"}
+                // round Pluto (Dec 6): Charon, and back in
+                : home.equals("Pluto") ? new String[]{"Charon", "Neptune", "Overworld"}
+                : home.equals("Charon") ? new String[]{"Pluto"}
+                : new String[]{"Moon", "Mars", "Nether", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto", "Overworld"};
+        // the destinations go in one "Plan" drop-down (Dec 8, user: "a planner menu or popup button so it
+        // doesn't clutter the screen"); the few contextual buttons (auto burn, warp) stay beside it
+        java.util.List<String[]> dests = new java.util.ArrayList<>();
         for (String b : targets) {
             if (b.equals(home) || (home.equals("Sun") && b.equals("Moon"))) continue; // round the Sun: the planets only
-            items.add(new String[]{"Plan to " + b, "plan:" + b});
+            dests.add(new String[]{b, "plan:" + b});
         }
+        if (!dests.isEmpty()) items.add(new String[]{planMenuOpen ? "Plan \u25B4" : "Plan \u25BE", "menu:plan"});
         // auto burn (Dec 5): with a node, anywhere you fly
         if (tel != null && tel.pilot() && (tel.nodeActive() || tel.auto() != 0))
             items.add(new String[]{tel.auto() == 0 ? "Auto burn" : "Auto burn off", "auto:" + (tel.auto() == 0 ? "on" : "off")});
@@ -1736,14 +1759,39 @@ public final class WorldMapScreen extends Screen {
             String s = (wr > 1.0001 ? "Time warp " + com.spacemod.space.TimeWarp.rateName(wr) + " · " : "") + "your clock: " + com.spacemod.space.TimeWarp.clockText(c);
             com.spacemod.client.flight.FlightHud.small(g, font, s, 7, y + 14, 0xFFFFC040, 0.65F);
         }
+        // the open drop-down: one row per destination, under the Plan button, over everything else
+        if (planMenuOpen && !dests.isEmpty()) {
+            int mx0 = 6, my0 = y + 13, rowH = 12, mw = font.width("Plan to ") + 8;
+            for (String[] d : dests) mw = Math.max(mw, font.width("Plan to " + d[0]) + 12);
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 300);
+            g.fill(mx0 - 1, my0 - 1, mx0 + mw + 1, my0 + dests.size() * rowH + 1, 0xFF9AE6A0);
+            int ry = my0;
+            for (String[] d : dests) {
+                boolean over = lastMouseX >= mx0 && lastMouseX < mx0 + mw && lastMouseY >= ry && lastMouseY < ry + rowH;
+                g.fill(mx0, ry, mx0 + mw, ry + rowH, over ? 0xF0304830 : 0xF0181C18);
+                g.drawString(font, "Plan to " + d[0], mx0 + 5, ry + 2, over ? 0xFFFFFFFF : 0xFF9AE6A0, false);
+                planButtons.add(0, new Object[]{new int[]{mx0, ry, mx0 + mw, ry + rowH}, d[1]}); // checked first: it lies on top
+                ry += rowH;
+            }
+            g.pose().popPose();
+        }
     }
 
+    /** The Plan drop-down is open (Dec 8). */
+    private static boolean planMenuOpen;
+    private double lastMouseX = -1, lastMouseY = -1;
+
     private boolean clickPlan(double mx, double my) {
+        boolean wasOpen = planMenuOpen;
+        planMenuOpen = false; // any click closes the drop-down (a click on Plan opens it again below)
         for (Object[] b : planButtons) {
             int[] r = (int[]) b[0];
             if (mx < r[0] || mx >= r[2] || my < r[1] || my >= r[3]) continue;
             String what = (String) b[1];
-            if (what.startsWith("plan:")) {
+            if (what.equals("menu:plan")) {
+                planMenuOpen = !wasOpen;
+            } else if (what.startsWith("plan:")) {
                 net.neoforged.neoforge.network.PacketDistributor.sendToServer(new com.spacemod.space.TimeWarp.PlanRequest(what.substring(5).toLowerCase()));
             } else if (what.startsWith("auto:")) {
                 net.neoforged.neoforge.network.PacketDistributor.sendToServer(new com.spacemod.flight.FlightNet.AutoBurn(what.equals("auto:on")));
@@ -1928,6 +1976,10 @@ public final class WorldMapScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
+        if (planMenuOpen && key == GLFW.GLFW_KEY_ESCAPE) { // Esc closes the Plan drop-down first (Dec 8)
+            planMenuOpen = false;
+            return true;
+        }
         if (key == GLFW.GLFW_KEY_TAB) {
             cycleFocus();
             return true;

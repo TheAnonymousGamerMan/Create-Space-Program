@@ -405,6 +405,33 @@ public final class GlobeClient {
                 case "enceladus_plains" -> 0xF2F5F8;
                 case "enceladus_cratered" -> 0xE2E6EA;
                 case "enceladus_stripes" -> 0x7AB0E0;
+                // Uranus's moons (Dec 6): grey ices, Umbriel the darkest
+                case "miranda_plains" -> 0xA8A8A4;
+                case "miranda_coronae" -> 0x8C8C88;
+                case "miranda_cliffs" -> 0xD0D0CC;
+                case "ariel_plains" -> 0xBEBEBA;
+                case "ariel_ridged" -> 0xD4D4D0;
+                case "ariel_chasmata" -> 0x9C9C98;
+                case "umbriel_plains" -> 0x585856;
+                case "umbriel_highlands" -> 0x4A4A48;
+                case "umbriel_wunda" -> 0xD8D8D2;
+                case "titania_plains" -> 0xAAA29A;
+                case "titania_frost" -> 0xE0E2E4;
+                case "titania_canyons" -> 0x7E7872;
+                case "oberon_plains" -> 0x8C847C;
+                case "oberon_mountain" -> 0xA8A098;
+                case "oberon_craters" -> 0x403A36;
+                // Triton (Dec 6): the pink polar cap, grey-green cantaloupe, pale plains
+                case "triton_cap" -> 0xE6C8C0;
+                case "triton_cantaloupe" -> 0x9C9A88;
+                case "triton_plains" -> 0xC8C2B6;
+                // Pluto and Charon (Dec 6)
+                case "pluto_sputnik" -> 0xF2EAE2;
+                case "pluto_uplands" -> 0xC8A68C;
+                case "pluto_cthulhu" -> 0x5E2A1C;
+                case "charon_plains" -> 0xA8A8A4;
+                case "charon_canyons" -> 0x86868A;
+                case "charon_mordor" -> 0x7A3A2A;
                 case "nether:crimson_forest" -> 0x8E2222;
                 case "nether:warped_forest" -> 0x1F6F6A;
                 case "nether:soul_sand_valley" -> 0x5C4838;

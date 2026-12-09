@@ -64,8 +64,22 @@ public final class OrbitalGravity {
             if (!(e instanceof LivingEntity living)) continue;
             applyDrag(living);
             Vec3 last = LAST.put(e, e.position());
+            // the world's own gravity, or the Overworld's with gravity boots on (Dec 8)
+            double surface = com.spacemod.content.GravityBoots.surfaceScale(living, planet.gravity());
             if (e.getY() < from - 20) {
-                if (last != null && last.y >= from - 20) set(living, planet.gravity()); // came down: normal again
+                set(living, surface); // normal here (set() only acts on a change: coming down, boots on or off)
+                continue;
+            }
+            // near the ground (Dec 8, user: "on Pluto and some planets gravity is a bit wonky"): the
+            // apparent-gravity blend below began at the airless worlds' "atmosphere top" less 100 m,
+            // which on the small moons is under the ground, so walking and jumping got orbital gravity:
+            // GM/r^2 - u^2/r, with r only a few hundred blocks, lost up to a third of the pull when
+            // running on Pluto (u^2/r = 0.2 of 0.62 m/s^2) and all of it on Charon, and it changed with
+            // every step. Now full surface gravity up to NEAR_GROUND (48) blocks above the ground,
+            // fading into the orbital value over the next FADE (96).
+            double nearGround = groundBlend(level, e);
+            if (nearGround <= 0) {
+                set(living, surface);
                 continue;
             }
             if (e.getVehicle() != null) continue; // seated: the seat carries it
@@ -82,8 +96,8 @@ public final class OrbitalGravity {
                 double u2 = Math.max(0, s.v().lengthSq() - vr * vr);
                 double apparent = pf.mu / (r * r) - u2 / r;
                 double orbit = Math.max(0, Math.min(1, apparent / pf.surfaceGravity)) * planet.gravity();
-                double b = Math.max(0, Math.min(1, (e.getY() - from) / 100.0));
-                scale = (1 - b) * planet.gravity() + b * orbit;
+                double b = Math.min(nearGround, Math.max(0, Math.min(1, (e.getY() - from) / 100.0)));
+                scale = (1 - b) * surface + b * orbit;
                 // floating free in vacuum: the heading ball and own orbit for the player (EVA)
                 if (e instanceof ServerPlayer sp && e.getY() >= top - 20 && !onShip(e) && Flight.shipOf(sp) == null) {
                     EvaTelemetry.planet(level, pf, sp, s, t, Frames.guessHome(pf.atlas, e.getX(), e.getZ()));
@@ -92,10 +106,50 @@ public final class OrbitalGravity {
                 continue;
             }
             boolean ship = onShip(e);
-            if (ship) scale = Math.max(scale, BOOTS * planet.gravity());
+            if (ship) scale = Math.max(scale, BOOTS * surface);
             set(living, scale);
             debug(living, ship, scale, v);
         }
+    }
+
+    /**
+     * Full surface gravity this far above the ground, then fading to orbital over FADE blocks. Dec 8
+     * (user: "Charon's gravity is not working still"): first 16 and 64, but at Charon's 0.45 m/s^2 a
+     * plain jump rises some 25 blocks (vanilla's jump speed against 1/24 of the Overworld's pull), so
+     * every jump went into the fade and came down floating; and on a world 81 blocks in radius the
+     * orbital lightening u^2/r takes most of the pull at running speed. Now 48 and 96: no jump gets
+     * there, while a low orbit (300 m hand-off) is still well above it, so stepping off a ship there
+     * still floats.
+     */
+    public static final double NEAR_GROUND = 48, FADE = 96;
+
+    /** 0 within NEAR_GROUND blocks of the ground under the entity, 1 from NEAR_GROUND + FADE up (1 over unloaded ground). */
+    static double groundBlend(ServerLevel level, Entity e) {
+        if (e.onGround()) return 0;
+        double ground = groundBelow(level, e);
+        return Double.isNaN(ground) ? 1 : groundBlend(e.getY(), ground);
+    }
+
+    /**
+     * The top of the first solid block under the entity, looking down at most NEAR_GROUND + FADE
+     * blocks; NaN if none (or not loaded). Dec 8: the heightmap was used first, but on Charon
+     * (512 blocks round) it said the ground was far below a player standing on it, so walking there
+     * still got orbital gravity; reading the blocks themselves can't be wrong that way.
+     */
+    public static double groundBelow(ServerLevel level, Entity e) {
+        net.minecraft.core.BlockPos.MutableBlockPos p = e.blockPosition().mutable();
+        int y0 = p.getY(), min = level.getMinBuildHeight();
+        for (int dy = 0; dy <= NEAR_GROUND + FADE && y0 - dy >= min; dy++) {
+            p.setY(y0 - dy);
+            if (!level.isLoaded(p)) return Double.NaN;
+            if (!level.getBlockState(p).getCollisionShape(level, p).isEmpty()) return y0 - dy + 1;
+        }
+        return Double.NaN;
+    }
+
+    /** Pure: the blend at height y over ground at groundY (the first free block). */
+    public static double groundBlend(double y, double groundY) {
+        return Math.max(0, Math.min(1, (y - groundY - NEAR_GROUND) / FADE));
     }
 
     /**
@@ -187,8 +241,10 @@ public final class OrbitalGravity {
         if (last != null && now - last < 20) return;
         LAST_DEBUG.put(e, now);
         var tracking = Sable.HELPER.getTrackingSubLevel(e);
-        SpaceMod.LOGGER.info("[gravity] {} in {} at y {}: on ship {} (tracking {}), scale {} -> attribute {} (normal 0.08), velocity {} {} {} m/s, on ground {}",
-                p.getScoreboardName(), e.level().dimension().location().getPath(), String.format("%.1f", e.getY()), ship,
+        double gb = e.level() instanceof ServerLevel sl ? groundBelow(sl, e) : Double.NaN;
+        SpaceMod.LOGGER.info("[gravity] {} in {} at y {} ({} over the ground): on ship {} (tracking {}), scale {} -> attribute {} (normal 0.08), velocity {} {} {} m/s, on ground {}",
+                p.getScoreboardName(), e.level().dimension().location().getPath(), String.format("%.1f", e.getY()),
+                Double.isNaN(gb) ? "more than " + (int) (NEAR_GROUND + FADE) : String.format("%.1f", e.getY() - gb), ship,
                 tracking == null ? "none" : tracking.getUniqueId().toString().substring(0, 8),
                 String.format("%.3f", scale), String.format("%.4f", e.getAttributeValue(Attributes.GRAVITY)),
                 String.format("%.2f", vServer.x), String.format("%.2f", vServer.y), String.format("%.2f", vServer.z), e.onGround());

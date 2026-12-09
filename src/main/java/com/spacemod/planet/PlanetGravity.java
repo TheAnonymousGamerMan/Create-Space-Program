@@ -27,7 +27,7 @@ public final class PlanetGravity {
         if (event.getLevel().isClientSide() || !(event.getEntity() instanceof LivingEntity living)) return;
 
         Planet planet = Planets.get(event.getLevel().dimension());
-        double scale = planet == null ? 1.0 : planet.gravity();
+        double scale = planet == null ? 1.0 : com.spacemod.content.GravityBoots.surfaceScale(living, planet.gravity()); // boots (Dec 8)
         // space: no uniform gravity (the bubbles add the tidal part for mobs and items)
         if (event.getLevel().dimension() == com.spacemod.space.SpaceBubbles.SPACE) scale = 0.0;
 

@@ -167,12 +167,19 @@ public final class Celestial {
      */
     public static net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> otherDimension(
             net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension) {
-        return bodyOf(dimension) == system().overworld ? com.spacemod.planet.Planets.MOON.dimension() : net.minecraft.world.level.Level.OVERWORLD;
+        // Pluto and Charon (Dec 6): each the other's (locked face to face, each hangs still in the other's sky)
+        SolarSystem.Body b = bodyOf(dimension);
+        if (b == system().pluto) return com.spacemod.planet.Planets.CHARON.dimension();
+        if (b == system().charon) return com.spacemod.planet.Planets.PLUTO.dimension();
+        return b == system().overworld ? com.spacemod.planet.Planets.MOON.dimension() : net.minecraft.world.level.Level.OVERWORLD;
     }
 
     /** The body drawn as the other big body in a dimension's sky (otherDimension's body). */
     public static SolarSystem.Body otherBodyOf(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension) {
-        return bodyOf(dimension) == system().overworld ? system().moon : system().overworld;
+        SolarSystem.Body b = bodyOf(dimension);
+        if (b == system().pluto) return system().charon;
+        if (b == system().charon) return system().pluto;
+        return b == system().overworld ? system().moon : system().overworld;
     }
 
     /** A canonical (solar-system) direction in a dimension's body-fixed frame. */

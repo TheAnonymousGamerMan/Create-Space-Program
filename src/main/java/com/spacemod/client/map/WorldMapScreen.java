@@ -554,7 +554,7 @@ public final class WorldMapScreen extends Screen {
         g.drawCenteredString(font, "N", width / 2, 4, 0xFFFF6060);
         g.drawString(font, cursor, 6, height - 24, 0xFFFFFF, true);
         String zoom = scale >= 1 ? (int) Math.round(scale) + " blocks/px" : "1/" + Math.round(1 / scale) + " block/px";
-        g.drawString(font, zoom + (flying ? "   C: centre   K: clouds   Tab: focus body   " : "   drag: move   scroll: zoom   C: centre on you   K: clouds   Tab / click: focus body   ")
+        g.drawString(font, zoom + (flying ? "   C: centre   K: clouds   Tab: focus body   " : "   drag: move   scroll: zoom (Shift: faster)   C: centre on you   K: clouds   Tab / click: focus body   ")
                 + Minimap.OPEN_MAP.getTranslatedKeyMessage().getString() + ": close", 6, height - 12, 0xA0A0A0, true);
         if (store == null && !spaceMode) g.drawCenteredString(font, "Nothing recorded on this planet yet", width / 2, 24, 0xFFFF8080);
         super.render(g, mouseX, mouseY, partialTick);
@@ -736,7 +736,7 @@ public final class WorldMapScreen extends Screen {
             drawPlanButtons(g);
         }
         String zoom = scale >= 1000 ? String.format("%.1fk blocks/px", scale / 1000) : (int) Math.round(scale) + " blocks/px";
-        g.drawString(font, zoom + "   drag: turn   scroll: zoom   Tab / click: focus body   C: back to you   "
+        g.drawString(font, zoom + "   drag: turn   scroll: zoom (Shift: faster)   Tab / click: focus body   C: back to you   "
                 + Minimap.OPEN_MAP.getTranslatedKeyMessage().getString() + ": close", 6, height - 12, 0xA0A0A0, true);
         super.render(g, mouseX, mouseY, partialTick);
     }
@@ -831,13 +831,7 @@ public final class WorldMapScreen extends Screen {
             if (behindHome && r >= 2.5) continue; // drawn before the globe (drawBehindHome)
             if (b.parent == null && !behindHome) glow(g, sx, sy, Math.max(r, 2.5), Math.max(r * 1.35, 9), 0xFFB040, 0.6F); // the Sun shines (Dec 5)
             if (r < 2.5) {
-                int col = b.parent == null ? 0xFFFFF2C0 : b.name.equals("Moon") ? 0xFFB8B8B8 : b.name.equals("Mars") ? 0xFFD0603A : b.name.equals("Nether") ? 0xFFB02A1E : b.name.equals("Jupiter") ? 0xFFD8B48A : b.name.equals("Io") ? 0xFFD8BE45
-                        : b.name.equals("Europa") ? 0xFFE6EAEC : b.name.equals("Ganymede") ? 0xFF9A948C : b.name.equals("Callisto") ? 0xFF6A6058
-                        : b.name.equals("Saturn") ? 0xFFE2CC98 : b.name.equals("Titan") ? 0xFFD89A40 : b.name.equals("Enceladus") ? 0xFFF4F8FC
-                        : b.name.equals("Uranus") ? 0xFFA8DCE4 : b.name.equals("Miranda") ? 0xFFB0B0AC : b.name.equals("Ariel") ? 0xFFC4C4C0
-                        : b.name.equals("Umbriel") ? 0xFF5E5E5C : b.name.equals("Titania") ? 0xFFB4ACA4 : b.name.equals("Oberon") ? 0xFF8C847C
-                        : b.name.equals("Neptune") ? 0xFF4C78D8 : b.name.equals("Triton") ? 0xFFE0C8C0
-                        : b.name.equals("Pluto") ? 0xFFD0B49C : b.name.equals("Charon") ? 0xFFA0A0A0 : 0xFF5C8CFF;
+                int col = com.spacemod.client.sky.BodyColours.dot(b);
                 int d = b.parent == null ? 3 : 2;
                 g.fill((int) sx - d, (int) sy - d, (int) sx + d + 1, (int) sy + d + 1, col);
             } else {
@@ -848,21 +842,35 @@ public final class WorldMapScreen extends Screen {
                 else drawSphere(g, b, sx, sy, r, sun, t, behindHome ? homeR : 0);
                 if (ringed) drawMapRings(g, b, t, c, false, behindHome ? homeR : 0);
             }
-            if (r < Math.min(width, height) * 0.3) {
+            // a name only where it can be read (Dec 10: zoomed out, Sun / Nether / Overworld / Moon and
+            // Jupiter's moons were written over each other, and over your path's pins): at least 24 px
+            // from its parent on screen, or the body in focus
+            boolean crowded = false;
+            if (b.parent != null && !b.name.equals(fb.name)) {
+                double[] pq = at.get(b.parent.name);
+                if (pq != null) crowded = Math.hypot(q[0] / scale - pq[0] / scale, q[1] / scale - pq[1] / scale) < 24 + r;
+            }
+            if (r < Math.min(width, height) * 0.3 && !crowded) {
                 int lc = b.name.equals(fb.name) ? 0xFFFFE080 : 0xFFD0D0D0;
                 g.drawCenteredString(font, b.name, (int) sx, (int) (sy + Math.max(r, 3) + 3), lc);
             }
         }
         // spacecraft orbits round the other planets (round the home planet: drawOtherOrbits / drawFlight)
+        // focused on any other body while you fly (Dec 10: only round Jupiter or Saturn was your full
+        // path drawn; focused on Mars on the way there, it was one plain orbit round the Sun with no
+        // encounter and no planned path): your path across every sphere of influence, the node and
+        // its editor, as over home
+        boolean ownScene = !homeMode && flying && planner.s != null && planner.homeBody() != null;
         for (com.spacemod.orbit.SolarSystem.Body b : order) {
             var dim = dimOf(b);
             // a body with no dimension (Jupiter, Dec 6) has no orbit list: your own orbit round it
-            if (dim == null && b.parent != null && flying && planner.s != null && planner.homeBody() == b)
-                drawOwnOrbit(g, b, t, c, homeMode ? homeR : 0, !homeMode && b.name.equals(fb.name));
+            if (!ownScene && dim == null && b.parent != null && flying && planner.s != null && planner.homeBody() == b)
+                drawOwnOrbit(g, b, t, c, homeMode ? homeR : 0, false);
             if (dim == null || (homeMode && b.name.equals(homeBody().name))) continue;
             if (b.radius / scale < 6 && b.parent != null) continue; // the Sun's orbits are far bigger than its disc
-            drawCraftOrbits(g, b, dim, t, c, homeMode ? homeR : 0);
+            drawCraftOrbits(g, b, dim, t, c, homeMode ? homeR : 0, ownScene);
         }
+        if (ownScene) drawOwnOrbit(g, planner.homeBody(), t, c, 0, true);
     }
 
     /**
@@ -872,7 +880,7 @@ public final class WorldMapScreen extends Screen {
      */
     private void drawCraftOrbits(GuiGraphics g, com.spacemod.orbit.SolarSystem.Body b,
                                  net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dim,
-                                 double t, com.spacemod.orbit.D3 c, double homeR) {
+                                 double t, com.spacemod.orbit.D3 c, double homeR, boolean ownElsewhere) {
         com.spacemod.flight.OrbitList list = com.spacemod.client.flight.FlightClient.orbits(dim.location());
         if (list == null || list.entries().isEmpty()) return;
         final com.spacemod.orbit.D3 at = b.position(t).sub(c);
@@ -895,7 +903,7 @@ public final class WorldMapScreen extends Screen {
             }
         };
         // your own ship: the entry right where your telemetry says you are (the list has no owner)
-        boolean mineHere = flying && planner.s != null && planner.homeBody() != null && b.name.equals(planner.homeBody().name);
+        boolean mineHere = !ownElsewhere && flying && planner.s != null && planner.homeBody() != null && b.name.equals(planner.homeBody().name);
         com.spacemod.orbit.D3 me = mineHere ? com.spacemod.orbit.Kepler.propagate(list.mu(), planner.s.r(), planner.s.v(), t - planner.now).r() : null;
         int i = 0;
         java.util.List<Runnable> last = new java.util.ArrayList<>(); // yours, drawn over the others
@@ -909,6 +917,11 @@ public final class WorldMapScreen extends Screen {
             com.spacemod.orbit.Orbit o = com.spacemod.orbit.Orbit.of(list.mu(), s.r(), s.v());
             double ext = orbitExtent(o, s.r(), b);
             boolean mine = me != null && s.r().sub(me).length() < 25;
+            // yours drawn by the node editor's scene (ownElsewhere): not again here
+            if (ownElsewhere && flying && planner.s != null && planner.homeBody() != null && b.name.equals(planner.homeBody().name)) {
+                com.spacemod.orbit.D3 mine2 = com.spacemod.orbit.Kepler.propagate(list.mu(), planner.s.r(), planner.s.v(), t - planner.now).r();
+                if (s.r().sub(mine2).length() < 25) continue;
+            }
             int hue = mine ? OWN_ORBIT : ORBIT_COLOURS[i++ % ORBIT_COLOURS.length];
             double[] q = v.project(s.r());
             boolean vis = !v.hidden(s.r());
@@ -966,8 +979,9 @@ public final class WorldMapScreen extends Screen {
     private com.spacemod.client.flight.NodePlanner.View giantView;
 
     /**
-     * edit: the map is focused on that body, so the full node editor is drawn (your path, the node
-     * and its handles, the planned path), and takes the mouse; else just your orbit.
+     * edit: the full node editor is drawn (your path across every sphere of influence, the node and
+     * its handles, the planned path) round b, wherever the map is focused (Dec 10: before, only
+     * focused on a giant), and takes the mouse; else just your orbit.
      */
     private void drawOwnOrbit(GuiGraphics g, com.spacemod.orbit.SolarSystem.Body b, double t, com.spacemod.orbit.D3 c, double homeR, boolean edit) {
         final com.spacemod.orbit.D3 at = b.position(t).sub(c);
@@ -1965,7 +1979,10 @@ public final class WorldMapScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         double before = scale;
         glide = false; // your own zoom wins
-        scale = Math.max(minScale(), Math.min(maxScale(), scale * Math.pow(0.8, scrollY)));
+        // Shift: four times the step (Dec 10: from close in on a planet out to the whole system took
+        // about 50 notches on the 4096 world)
+        double notch = hasShiftDown() ? 0.4096 : 0.8;
+        scale = Math.max(minScale(), Math.min(maxScale(), scale * Math.pow(notch, scrollY)));
         if (home()) rememberedScale = Math.min(scale, radius / (Math.min(width, height) * 0.42));
         if (scale != before) {
             version++;

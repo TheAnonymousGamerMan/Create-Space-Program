@@ -522,7 +522,7 @@ public final class NodePlanner {
         soiAt = ms;
         com.spacemod.orbit.SolarSystem sys = com.spacemod.orbit.Celestial.system();
         try {
-            soiNow = com.spacemod.orbit.PatchedConics.predict(sys, home, now, s.r(), s.v(), horizon(o), 4);
+            soiNow = com.spacemod.orbit.PatchedConics.predict(sys, home, now, s.r(), s.v(), horizon(o, home), LEGS);
         } catch (RuntimeException e) {
             soiNow = null;
         }
@@ -534,7 +534,7 @@ public final class NodePlanner {
         soiPostKey = key;
         try {
             soiPost = after == null ? null
-                    : com.spacemod.orbit.PatchedConics.predict(sys, home, Math.max(now, nodeTime), after.r(), after.v(), horizonAfter(post), 4);
+                    : com.spacemod.orbit.PatchedConics.predict(sys, home, Math.max(now, nodeTime), after.r(), after.v(), horizonAfter(post, home), LEGS);
         } catch (RuntimeException e) {
             soiPost = null;
         }
@@ -546,14 +546,30 @@ public final class NodePlanner {
      * two hours from the node (often a little over), so one orbit or two hours showed a path that
      * "missed" a target the plan really reached. Up to six orbits, at most 12 hours.
      */
-    private static double horizonAfter(Orbit orbit) {
+    private static double horizonAfter(Orbit orbit, com.spacemod.orbit.SolarSystem.Body home) {
+        if (leaves(orbit, home)) return com.spacemod.orbit.PatchedConics.OUTER_MAX;
         return orbit.closed() ? Math.min(43200.0, Math.max(60.0, 6 * orbit.period())) : 43200.0;
     }
 
-    /** How far ahead to look: one orbit (a closed one), else up to two hours. */
-    private static double horizon(Orbit orbit) {
+    /**
+     * How far ahead to look: one orbit (a closed one), else up to two hours; but a path that leaves
+     * home's sphere of influence, or any path round the Sun, as far as it goes (Dec 10: from Saturn
+     * the planned path was cut at 12 h, before it had even left Saturn; between planets the path
+     * now showed only 2 h ahead). PatchedConics stops a leg round another body after once round it.
+     */
+    private static double horizon(Orbit orbit, com.spacemod.orbit.SolarSystem.Body home) {
+        if (leaves(orbit, home)) return com.spacemod.orbit.PatchedConics.OUTER_MAX;
         return orbit.closed() ? Math.min(7200.0, Math.max(60.0, orbit.period())) : 7200.0;
     }
+
+    /** An orbit that leaves home's sphere of influence, or any round the Sun. */
+    private static boolean leaves(Orbit orbit, com.spacemod.orbit.SolarSystem.Body home) {
+        if (home.parent == null) return true;
+        return !orbit.closed() || orbit.ra > home.soi;
+    }
+
+    /** Legs drawn at most (Dec 10: 6, for chains such as Saturn -> round the Sun -> Uranus -> Miranda). */
+    private static final int LEGS = 6;
 
     private static final int LEG_MOON = 0xFFD070FF, LEG_OUT = 0xFFFFD050, LEG_HOME = 0xFF70E0C0;
 

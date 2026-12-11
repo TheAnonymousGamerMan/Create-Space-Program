@@ -113,6 +113,7 @@ public final class GlobeRenderer {
     private static void onStage(RenderLevelStageEvent e) {
         if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) return;
         lastAlpha = 0;
+        lastOcclusion = "none";
         java.util.Arrays.fill(TERRAIN_DARK, 0f);
         if (!GlobeConfig.ENABLED.get()) return;
         Planet planet = GlobeClient.planet();
@@ -173,6 +174,9 @@ public final class GlobeRenderer {
         RenderSystem.enableCull();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
+        // a giant in front of part of this moon (Dec 10: a moon partly behind Jupiter was drawn whole
+        // over it): the giant's near side into the depth buffer first, so that part of the moon is hidden
+        if (inSpace) occludeByGiants(e, sky, planet, axes, down, toCentre, scale);
         if (mirrored) GL11.glFrontFace(GL11.GL_CW);
         float[] match = lightMatch(mc, axes, sun, camY, e.getPartialTick().getGameTimeDeltaPartialTick(false));
         RenderSystem.setShaderColor(match[0], match[1], match[2], alpha);
@@ -227,6 +231,99 @@ public final class GlobeRenderer {
         }
     }
 
+    /**
+     * The near side of each gas giant that is nearer than this moon's centre and overlaps it on the
+     * sky, written into the depth buffer only (no colour), at the globe's scale and place: the
+     * giant itself is already in the sky behind, so where it is in front the moon's globe fails the
+     * depth test and the giant shows. The cap is the part of the giant's sphere seen from the
+     * camera, out to its limb.
+     */
+    private static void occludeByGiants(RenderLevelStageEvent e, com.spacemod.client.sky.LocalSky.State sky, Planet planet,
+                                        GlobeFrame.Axes axes, double[] down, double toCentre, double scale) {
+        com.spacemod.orbit.SolarSystem sys = com.spacemod.orbit.Celestial.system();
+        com.spacemod.orbit.SolarSystem.Body mb = com.spacemod.orbit.Celestial.bodyOf(planet.dimension());
+        if (mb == null) return;
+        String seen = "none";
+        double t = sky.t();
+        V3 upB = axes.toPlanet(down[0], down[1], down[2]);
+        double ul = Math.sqrt(upB.x() * upB.x() + upB.y() * upB.y() + upB.z() * upB.z());
+        com.spacemod.orbit.D3 at = new com.spacemod.orbit.D3(upB.x(), upB.y(), upB.z()).scale(toCentre / ul); // camera, moon's body frame
+        double rm = Math.asin(Math.min(1, planet.radius() / toCentre));
+        for (com.spacemod.orbit.SolarSystem.Body g : new com.spacemod.orbit.SolarSystem.Body[]{sys.jupiter, sys.saturn, sys.uranus, sys.neptune}) {
+            if (g == null || g == mb) continue;
+            com.spacemod.orbit.D3 rel = com.spacemod.orbit.Celestial.canonicalToBody(planet.dimension(), g.position(t).sub(mb.position(t)), t).sub(at);
+            double lg = rel.length(), R = g.radius;
+            if (!(lg > R * 1.0005) || lg >= toCentre) continue; // behind the moon's centre: the moon is in front
+            double sep = Math.acos(Math.max(-1, Math.min(1, -rel.dot(at) / (lg * toCentre))));
+            if (sep > Math.asin(Math.min(1, R / lg)) + rm) continue; // not over the moon
+            double[] dc = axes.toClient(new V3(rel.x() / lg, rel.y() / lg, rel.z() / lg));
+            double dl = Math.sqrt(dc[0] * dc[0] + dc[1] * dc[1] + dc[2] * dc[2]);
+            double[] d = {dc[0] / dl, dc[1] / dl, dc[2] / dl};
+            drawDepthCap(e, d, lg * scale, R * scale);
+            seen = String.format("%s partly behind %s (%.1f deg apart, %s %.2f deg, %s %.2f deg across)", mb.name, g.name,
+                    Math.toDegrees(sep), g.name, Math.toDegrees(2 * Math.asin(Math.min(1, R / lg))), mb.name, Math.toDegrees(2 * rm));
+        }
+        lastOcclusion = seen;
+    }
+
+    /** Two unit vectors across the unit direction d (for a cap facing the camera along d). */
+    public static double[][] across(double[] d) {
+        double[] e1 = {-d[2], 0, d[0]}; // d x (0,1,0)
+        double l1 = Math.sqrt(e1[0] * e1[0] + e1[2] * e1[2]);
+        if (l1 < 1e-4) { e1 = new double[]{0, d[2], -d[1]}; l1 = Math.sqrt(e1[1] * e1[1] + e1[2] * e1[2]); } // d x (1,0,0)
+        e1 = new double[]{e1[0] / l1, e1[1] / l1, e1[2] / l1};
+        double[] e2 = {d[1] * e1[2] - d[2] * e1[1], d[2] * e1[0] - d[0] * e1[2], d[0] * e1[1] - d[1] * e1[0]};
+        return new double[][]{e1, e2};
+    }
+
+    /** Angle from the point nearest the camera to the limb, for a sphere of radius r whose centre is dist away. */
+    public static double limbAngle(double dist, double r) {
+        return Math.acos(Math.min(1, r / dist));
+    }
+
+    /** A point of the cap: centre + r (-d cos th + (e1 cos ph + e2 sin ph) sin th), from the camera. */
+    public static double[] capPoint(double[] d, double[][] e, double dist, double r, double th, double ph) {
+        double ct = Math.cos(th), st = Math.sin(th), cp = Math.cos(ph), sp = Math.sin(ph);
+        double[] p = new double[3];
+        for (int k = 0; k < 3; k++) p[k] = d[k] * dist + r * (-d[k] * ct + (e[0][k] * cp + e[1][k] * sp) * st);
+        return p;
+    }
+
+    /** What the last frame hid behind a giant, for /spacemod test sky. */
+    public static volatile String lastOcclusion = "none";
+
+    /** The cap of a sphere (centre dist along unit d from the camera, radius r) seen from the camera, depth only. */
+    private static void drawDepthCap(RenderLevelStageEvent e, double[] d, double dist, double r) {
+        double[][] ac = across(d);
+        double limb = limbAngle(dist, r);
+        int rings = 24, sectors = 64;
+        Matrix4f m = e.getModelViewMatrix();
+        RenderSystem.colorMask(false, false, false, false);
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getPositionShader);
+        BufferBuilder bb = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
+        float[][] ring0 = null;
+        for (int i = 0; i <= rings; i++) {
+            double th = limb * i / rings;
+            float[][] ring = new float[sectors][3];
+            for (int j = 0; j < sectors; j++) {
+                double[] p = capPoint(d, ac, dist, r, th, 2 * Math.PI * j / sectors);
+                ring[j] = new float[]{(float) p[0], (float) p[1], (float) p[2]};
+            }
+            if (ring0 != null) for (int j = 0; j < sectors; j++) {
+                int j1 = (j + 1) % sectors;
+                bb.addVertex(m, ring0[j][0], ring0[j][1], ring0[j][2]);
+                bb.addVertex(m, ring0[j1][0], ring0[j1][1], ring0[j1][2]);
+                bb.addVertex(m, ring[j1][0], ring[j1][1], ring[j1][2]);
+                bb.addVertex(m, ring[j][0], ring[j][1], ring[j][2]);
+            }
+            ring0 = ring;
+        }
+        BufferUploader.drawWithShader(bb.buildOrThrow());
+        RenderSystem.colorMask(true, true, true, true);
+        RenderSystem.enableCull();
+    }
+
     /** Thickness of the visible air layer, as a fraction of the planet's radius. */
     private static final double AIR = 0.07;
 
@@ -236,7 +333,7 @@ public final class GlobeRenderer {
      * air is a fifth as dense).
      */
     @javax.annotation.Nullable
-    static float[] airColour(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dim) {
+    public static float[] airColour(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dim) {
         if (!com.spacemod.planet.Planets.hasAir(dim)) return null;
         if (com.spacemod.planet.Planets.isNether(dim)) return new float[]{1.00F, 0.38F, 0.22F, 1.0F};
         if (dim.equals(com.spacemod.planet.Planets.MARS.dimension())) return new float[]{0.85F, 0.62F, 0.45F, 0.45F};

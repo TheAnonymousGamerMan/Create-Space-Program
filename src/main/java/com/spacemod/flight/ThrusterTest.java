@@ -29,8 +29,8 @@ import java.util.List;
 /**
  * /spacemod test thruster (Dec 2): the Thruster (a Thruster Top on a Thruster Base) works as an
  * engine. It builds two small ships next to you: one with the pair, one with a Thruster Top alone.
- * Then it checks that Flight sees the pair as one engine pushing up with twice a Rocket Engine's
- * thrust, and the lone top as no engine. Both are lifted 40 blocks up at full throttle for a
+ * Then it checks that Flight sees the pair as one engine pushing up with THRUST_FACTOR engine units
+ * of thrust, and the lone top as no engine. Both are lifted 40 blocks up at full throttle for a
  * second; it measures each ship's acceleration apart from gravity (the pair: thrust / mass, within
  * 15%; the lone top: none), then sets them down where they started. PASSED or the problems.
  */
@@ -47,6 +47,8 @@ public final class ThrusterTest {
         int tick;
         Kepler.State pairStart, loneStart;
         double startT;
+        double sumAcc; // the expected acceleration summed over the firing, and how many ticks (Dec 10)
+        int nAcc;
         final List<String> problems = new ArrayList<>();
     }
 
@@ -115,13 +117,57 @@ public final class ThrusterTest {
             // what Flight sees
             double scale = Flight.thrustScale(r.level, r.pair.logicalPose().position().y());
             double want = FlightConfig.ENGINE_THRUST.get() * ThrusterTopBlockEntity.THRUST_FACTOR * scale / a.mass;
-            say(r, String.format("  with its base: %d engine(s), thrust axis %s, mass %.1f, top acceleration %.2f m/s^2 (twice a Rocket Engine: %.2f)",
+            say(r, String.format("  with its base: %d engine(s), thrust axis %s, mass %.1f, top acceleration %.2f m/s^2 (expected %.2f)",
                     a.engines, a.thrustLocal == null ? "none" : a.thrustLocal, a.mass, a.maxAccel, want));
             say(r, String.format("  Thruster Top alone: %d engine(s), thrust axis %s", b.engines, b.thrustLocal == null ? "none" : b.thrustLocal));
             if (a.engines != 1) r.problems.add("the Thruster counts as " + a.engines + " engines, not 1");
             if (a.thrustLocal == null || a.thrustLocal.y() < 0.999) r.problems.add("the Thruster doesn't push straight up (axis " + a.thrustLocal + ")");
             if (!(Math.abs(a.maxAccel - want) <= 0.01 * want)) r.problems.add(String.format("its top acceleration is %.2f m/s^2, not %.2f", a.maxAccel, want));
             if (b.engines != 0 || b.thrustLocal != null) r.problems.add("a Thruster Top without its base counts as an engine");
+            // the gimbal (Dec 10, its maths): an engine 3 blocks below the centre of mass, asked to pitch,
+            // leans its push so the extra torque turns the ship the way asked, at most Gimbal.MAX
+            {
+                double[] ax = {0, 1, 0}, lever = {0, -3, 0};
+                double[][] turns = {{1, 0, 0}, {0, 0, -1}, {0.5, 0, 0.5}, {0, 1, 0}};
+                StringBuilder sb = new StringBuilder();
+                for (double[] tu : turns) {
+                    double[] g = com.spacemod.content.Gimbal.target(tu, lever, ax);
+                    double[] d = com.spacemod.content.Gimbal.direction(ax, g);
+                    double[] tq = {lever[1] * d[2] - lever[2] * d[1], lever[2] * d[0] - lever[0] * d[2], lever[0] * d[1] - lever[1] * d[0]};
+                    double deg = Math.toDegrees(Math.sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]));
+                    double along = tq[0] * tu[0] + tq[1] * tu[1] + tq[2] * tu[2];
+                    sb.append(String.format(" turn (%.1f %.1f %.1f): %.1f deg;", tu[0], tu[1], tu[2], deg));
+                    boolean roll = tu[1] != 0 && tu[0] == 0 && tu[2] == 0; // about the thrust axis: a single engine can't help
+                    if (roll ? deg > 1e-6 : (along <= 0 || deg > Math.toDegrees(com.spacemod.content.Gimbal.MAX) + 1e-6))
+                        r.problems.add(String.format("the gimbal leans wrongly for a turn (%.1f %.1f %.1f)", tu[0], tu[1], tu[2]));
+                }
+                say(r, "  gimbal (an engine 3 below the centre of mass):" + sb);
+            }
+            // the tiers (Dec 10): each base better than the one before in every way, and the push and
+            // the vacuum strength a Thruster Top reads from its base
+            {
+                com.spacemod.content.ThrusterTier[] ts = com.spacemod.content.ThrusterTier.values();
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < ts.length; i++) {
+                    com.spacemod.content.ThrusterTier t = ts[i];
+                    double space = Flight.thrustScale(r.level, 1e9, t.space); // high above: the space value
+                    sb.append(String.format(" %s x%.1f push, %.0f deg gimbal, %.3f in space, fuel x%.2f;", t.material, t.thrust, t.gimbalDeg, space, t.fuel));
+                    if (i > 0) {
+                        com.spacemod.content.ThrusterTier p = ts[i - 1];
+                        if (!(t.thrust > p.thrust && t.gimbalDeg > p.gimbalDeg && t.space > p.space && t.fuel < p.fuel))
+                            r.problems.add("the " + t.material + " base isn't better than the " + p.material + " one in every way");
+                    }
+                }
+                say(r, "  tiers:" + sb);
+                if (r.pair.getPlot() != null) {
+                    for (dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor act : r.pair.getPlot().getBlockEntityActors()) {
+                        if (act instanceof ThrusterTopBlockEntity top) {
+                            if (top.tier() != com.spacemod.content.ThrusterTier.IRON) r.problems.add("the test Thruster's base reads as tier " + top.tier());
+                            if (Math.abs(top.thrustFactor() - ThrusterTopBlockEntity.THRUST_FACTOR) > 1e-9) r.problems.add("an iron Thruster's push isn't THRUST_FACTOR engine units");
+                        }
+                    }
+                }
+            }
             // lift both clear of the ground and fire
             for (ServerSubLevel s : new ServerSubLevel[]{r.pair, r.lone}) {
                 Craft c = Flight.craft(s);
@@ -141,12 +187,25 @@ public final class ThrusterTest {
         } else if (r.tick > REGISTER + SETTLE) {
             a.throttle = 1.0; // nobody aboard to change it, but keep it there
             b.throttle = 1.0;
+            // the expected acceleration changes as the ship climbs through the band where the
+            // engines' strength fades to its space value (Dec 10: on this world that starts about
+            // Y 70, so the test 40 blocks over a player at Y 82 compared a second's average with the
+            // last tick's value, 33.66 against 23.10): its average over the same ticks
+            if (Double.isFinite(a.maxAccel)) { r.sumAcc += a.maxAccel; r.nAcc++; }
             if (r.tick >= REGISTER + SETTLE + FIRE) {
                 double dt = Flight.time(r.level, 1.0) - r.startT;
                 double pairAcc = nonGravity(pf, r.pairStart, a.latest, dt), loneAcc = nonGravity(pf, r.loneStart, b.latest, dt);
-                double want = a.maxAccel;
-                say(r, String.format("  at full throttle for %.2f s, 40 blocks up: with its base %.2f m/s^2 apart from gravity (expected %.2f); alone %.2f m/s^2 (expected 0)",
-                        dt, pairAcc, want, loneAcc));
+                double want = r.nAcc > 0 ? r.sumAcc / r.nAcc : a.maxAccel;
+                say(r, String.format("  at full throttle for %.2f s, 40 blocks up: with its base %.2f m/s^2 apart from gravity (expected %.2f, its average over the firing; %.2f at the end); alone %.2f m/s^2 (expected 0)",
+                        dt, pairAcc, want, a.maxAccel, loneAcc));
+                // the base's drawn tilt now (with nobody steering, small)
+                for (dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor act : r.pair.getPlot().getBlockEntityActors()) {
+                    if (act instanceof ThrusterTopBlockEntity top && top.getLevel() != null
+                            && top.getLevel().getBlockEntity(top.getBlockPos().below()) instanceof com.spacemod.content.ThrusterBaseBlockEntity base) {
+                        say(r, String.format("  the Thruster Base's gimbal now: %.2f deg (nobody steering)", Math.toDegrees(Math.sqrt(base.tx * base.tx + base.ty * base.ty + base.tz * base.tz))));
+                        break;
+                    }
+                }
                 if (!(Math.abs(pairAcc - want) <= 0.15 * want + 0.1)) r.problems.add(String.format("the Thruster gave %.2f m/s^2, expected %.2f", pairAcc, want));
                 if (loneAcc > 0.3) r.problems.add(String.format("the lone Thruster Top pushed its ship (%.2f m/s^2)", loneAcc));
                 finish(r, null);

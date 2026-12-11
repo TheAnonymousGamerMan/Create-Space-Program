@@ -51,6 +51,9 @@ public class SpaceModClient {
         modEventBus.addListener(com.spacemod.client.weather.WeatherRadarRenderer::registerModels);
         modEventBus.addListener(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers.class, e ->
                 e.registerBlockEntityRenderer(com.spacemod.content.SpaceBlocks.WEATHER_RADAR_BE.get(), c -> new com.spacemod.client.weather.WeatherRadarRenderer()));
+        // the Thruster Base's gimballed bell (Dec 10)
+        modEventBus.addListener(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers.class, e ->
+                e.registerBlockEntityRenderer(com.spacemod.content.SpaceBlocks.THRUSTER_BASE_BE.get(), c -> new com.spacemod.client.flight.ThrusterBaseRenderer()));
         com.spacemod.client.space.FrameShiftClient.init();
         com.spacemod.client.space.VacuumClient.init();
         com.spacemod.client.globe.GlobeRenderer.init();

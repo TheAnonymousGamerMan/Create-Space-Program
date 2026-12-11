@@ -325,7 +325,8 @@ from you through the corner (seen end-on). It turns with you in 7.5-degree steps
 KSP-style orbits around a round planet, for Sable ships that carry a **Flight Computer**.
 
 **Try it:** `/spacemod testship` (op) builds and assembles a small rocket in front of you
-(Rocket Engine, 3 x 3 iron deck, Create seat, Flight Computer). Sit in the seat:
+(an iron Thruster, gimballed, under a 3 x 3 iron deck, Create seat, Flight Computer; the drag,
+auto burn, docking and hand-off tests build the same one). Sit in the seat:
 R / F throttle up / down, Z full, X cut, W / S pitch, A / D yaw, Q / E roll, O orbit map.
 `/spacemod orbit` prints the orbit of the ship you're on; `/spacemod orbit circular <altitude>`
 (op) puts it straight into a circular orbit, heading east.
@@ -368,11 +369,36 @@ the build limit (Y 320).
 - **Saving**: entering rails writes the orbit (state, epoch, attitude in space) into the ship's
   Sable user data. When the ship loads again it is moved along its orbit to the current time, or
   set down on the ground where its path met sea level if that happened in the meantime.
-- **Parts**: the Rocket Engine pushes along the opposite of its nozzle (placed against a block, the
-  nozzle points away from it); `engineThrust` (server config) is per engine at full throttle,
-  in Sable force units (one block weighs about 11). The Flight Computer has built-in reaction
+- **Parts**: the engine is the Thruster below (the one-block Rocket Engine was removed Dec 11;
+  any left in a world disappear when it loads). `engineThrust` (server config) is one engine unit
+  at full throttle, in Sable force units (one block weighs about 11); an iron Thruster gives 2. The Flight Computer has built-in reaction
   wheels (rate control; no input = hold rotation). Place it normally for a level nose, or while
   sneaking for a rocket (nose up, top towards where you faced).
+- **Thruster** (Dec 2): a Thruster Top on a Thruster Base is one engine, nozzle down, 2 engine
+  units (iron). **Gimbal (Dec 10):** whenever you steer (firing or not, as in KSP), the base's bell swings up to 6° (at 40°/s)
+  to help the turn the Flight Computer asks for (your steering, or a hold), and the push leans with
+  it, so a thruster below the centre of mass steers the ship too (`content/Gimbal`: the lean goes
+  along wanted-turn x lever, so its torque always helps; a single thruster can't help roll about
+  its own axis). The tilt is sent to clients and the bell is drawn swung about its top
+  (`ThrusterBaseBlockEntity`, `client/flight/ThrusterBaseRenderer`); flame comes out of the bell's
+  mouth. `test thruster` checks the gimbal's maths and shows the bell's tilt. The base's inventory
+  icon is the usual block view again (it was the bell flat from the side: a black cone).
+- **Thruster tiers** (Dec 10), set by the base (same bell, recoloured; `content/ThrusterTier`):
+
+  | Tier | Base | Push | Gimbal | In space | Fuel use |
+  |---|---|---|---|---|---|
+  | 1 | Iron (`thruster_base`) | x1 (2 engine units) | ±4° | x1 | x1.00 |
+  | 2 | Diamond | x1.5 | ±6° | x1.25 | x0.85 |
+  | 3 | Brass | x2 | ±8° | x1.5 | x0.70 |
+  | 4 | Netherite | x3 | ±10° | x2 | x0.55 |
+
+  "In space" multiplies `spaceThrustScale` (0.1) for that engine (`Flight.thrustScale(level, y,
+  spaceFactor)`, and each engine counts by its own strength in the ship's readouts); fuel use is
+  only shown until there is fuel. The tooltip lists them. Recipes: Thruster Top = 4 iron sheets,
+  2 redstone, a blast furnace; Iron base = 4 iron sheets + an iron block; Diamond = 5 diamonds + an
+  Iron base; Brass = 4 brass blocks + a precision mechanism + a Diamond base; Netherite = smithing a
+  Brass base with a netherite upgrade template and a netherite ingot. `test thruster` checks each
+  tier beats the one before in everything and that the iron base still gives 2 engine units.
 - **Readout and map**: the server sends the pilot and passengers the orbit 4 times a second; the
   client shows altitude, surface and orbital speed, Ap / Pe with countdowns, impact warning,
   throttle, and the orbit on the world map (M; originally a separate O map, since dropped).
@@ -561,7 +587,13 @@ y cos th - (R + h_cam) 2 sin^2(th/2) for 32-bit GPU floats. Blended in with came
 `curveStartY` 90 .. `curveEndY` 150, finished before the globe fades in (`fadeStartY` 130 ..
 `fadeEndY` 200), so whenever the globe shows the terrain already lies on it (with both bands at
 120..200 the half-bent terrain's edge stood above the globe and the globe looked "way lower");
-`spacemod-globe-client.toml`, `curvature` true. Flat on the ground as vanilla.
+`spacemod-globe-client.toml`, `curvature` true. **On the ground too (Dec 10):** `groundCurve`
+(0..1, default 1) of the true curve shows below `curveStartY`, so a small world looks small: the
+ground falls away 3 blocks at 64 and 12.5 at 128 on the 4096 Overworld (R 652), 24 at 64 on
+Charon (R 81), and from 3 blocks up the horizon is 63 blocks away on the Overworld, 31 on Miranda,
+22 on Charon (125 on a 16384 Overworld). Things near you hardly move (0.02 blocks at 5 on the
+Overworld, 0.2 on Charon), so building and aiming work as usual. Set `groundCurve` 0 for the old
+flat ground.
 Vanilla also skips sections more than the render distance (in blocks) above or below the camera
 (`SectionOcclusionGraph.getRelativeFrom`), so above ~128 blocks over the ground at 8 chunks
 nothing was drawn (F3 "C: 0/6936"); on round planets with curvature on,
@@ -722,7 +754,7 @@ lists every command; each feature has a `/spacemod test ...` that reports PASSED
 | Body | Goes round | World | Gravity | Notes |
 |---|---|---|---|---|
 | Sun | — | `spacemod:sun` (landable surface) | lighter than real, so in space and on the surface agree | round disc in every sky, glowing ball on the map; pregenerated last |
-| Nether (Venus's place) | Sun, 0.33 × the Overworld's distance | `minecraft:the_nether`, round, open sky | 1 g | Overworld-like air, no portals (`planet/NetherRules`); dark ember-red sky by day, black at night (Dec 8); glowstone spires on the ground and glowstone veins in the rock (Dec 8) |
+| Nether (Venus's place) | Sun, 0.33 × the Overworld's distance | `minecraft:the_nether`, round, open sky | 1 g | Overworld-like air, no portals (`planet/NetherRules`); dark ember-red sky by day, black at night (Dec 8); glowstone spires on the ground (2-6 tall, about 1 chunk in 12) and a few glowstone veins in the rock (Dec 8; toned down Dec 10) |
 | Overworld | Sun | round Overworld | 11 m/s² | weather simulation, local day/night |
 | Moon | Overworld | `spacemod:moon` | 1.8 m/s² | airless, tidally locked |
 | Mars | Sun, 2 × | `spacemod:mars` | 4.2 m/s² | thin air, no water weather |
@@ -755,17 +787,33 @@ Round worlds are pregenerated in the background (`planet/Pregen`).
 - **Time warp** (`[` `]` `\`, or `/spacemod warp`): your ship's own clock, in space only; it stops
   at maneuver nodes, SOI changes and on the way down to a hand-off.
 - **Planner** (`/spacemod plan <body>` or the map's Plan buttons): sets a maneuver node for a
-  transfer, with the arrival periapsis you ask for. Works from planets, moons and from round the Sun.
+  transfer, with the arrival periapsis you ask for. Works from planets, moons (to a sibling moon or
+  down to their own planet) and from round the Sun.
 - **All in one:** planning to another planet's moon (Mars → Io, Overworld → Titan) goes to that
   planet first; once round it, a capture node is set at periapsis by itself, and after the burn the
   plan goes on to the moon (`orbit/Onward`, `TimeWarp.onwardTick`).
+- **All in one from Saturn** to Miranda, Ariel or Triton (Dec 10): these failed after the capture
+  because the craft reached Uranus or Neptune far off its aim (193 km over Uranus offline) and the
+  capture then left it on a wide orbit tilted against the moon's. With the course correction on
+  the way it now arrives at the aimed periapsis and plans on. Also fixed: a correction to a giant
+  could stop at 0.00 m/s with the periapsis hundreds of km out (its score flattened far from the
+  aim; now a log scale and a last search on the periapsis alone). If a plan to a moon from an orbit
+  tilted over 10° against it still finds nothing, it tries again with Lambert shots straight at
+  the moon (`orbit/Lambert`). Offline: Saturn → Miranda / Ariel / Triton 4/4 each on both world
+  sizes (`test chain`).
 - **Tilted orbits** (Pluto, Dec 6): when the target's orbit is tilted against home's, the planner
   also tries ways out tipped above and below home's orbit plane (after the flat ones, kept if cheaper
   or the flat ones miss), so Mars, Jupiter and the Overworld all reach Pluto. Dec 8: if every
   window still misses, up to 8 spare windows are tried (tilts out to ±1 rad, each tilt's own best
   two), which fixed plans from Pluto in to the Overworld and Mars (4096 world: 8/8 each, offline).
-  On a 16384 world Pluto -> Overworld still misses about half the time; plans from Pluto can take
-  up to a minute or so.
+  Dec 10: if those still miss between planets, Lambert windows (a scan of leave times and trip
+  times, solved exactly round the Sun) give the way out and speed; and as a last resort a near miss
+  counts when a test flight of it finds a course correction out round the Sun within the cruise's
+  limit (max(5 m/s, half the burn)): the plan says so, and the game sets that correction by itself.
+  16384 world, Pluto -> Overworld: 7/8 (was 4/8); 4096: Pluto -> Overworld, Pluto -> Mars and
+  Overworld -> Pluto 8/8 each. Each group of searches now runs side by side on all cores
+  (`TransferPlanner.runAll`), with the same plan chosen as before: on 2 cores Pluto plans took about
+  a third less time (4096: 5-18 s), more on a bigger CPU.
 - **Plan drop-down** (map, Dec 8): the destinations sit behind one *Plan ▾* button (click it for
   the list of *Plan to …*; a pick, another click or Esc closes it); *Auto burn*, *Warp to node* and
   *Warp off* stay beside it when they apply.
@@ -775,6 +823,32 @@ Round worlds are pregenerated in the background (`planet/Pregen`).
   sphere of influence change) or *Cancel* (Esc too). Shift-click puts the node there at once, as a
   plain click used to (`client/flight/NodePlanner`, `TimeWarp` goal `time:<seconds>`; checked by
   `test warp`).
+- **Course corrections** (Dec 10): after a plan to another planet, once you're out round the Sun
+  the server plans a correction by itself and sets it as your node (if it's over 0.05 m/s), then
+  checks again halfway. Time warp stops before each. Re-planning from round the Sun works too now: on
+  these small worlds every trip between planets is a hyperbola round the Sun, which the planner used
+  to refuse, and its look-ahead now covers long trips in from the outer planets (`TimeWarp.Cruise`,
+  `TransferPlanner`; `test correction`).
+- **From a moon down to its planet** (Dec 10): Moon → Overworld, Io → Jupiter, Charon → Pluto,
+  Triton → Neptune and the rest used to be refused. The planner now leaves the moon against its
+  motion round the planet, so the path comes down to the periapsis asked for (the planet's usual one:
+  700 m over a hand-off world, just above a giant's hand-off height). Any time works, so the node is
+  within one parking orbit; no course correction follows. Offline: every moon, 4096 and 16384
+  worlds, 4/4 start times each, independent coast within a metre of the aim, each plan under half a
+  second (`TransferPlanner` `down`; `test moonreturn`).
+- **Paths across planets on the map** (Dec 10): your path is followed across every sphere of
+  influence as far as it goes: once out round the Sun, three quarters of the orbit there (up to
+  400 h, enough for Pluto), and round the Sun itself as far too (it stopped at 2 h, and planned paths
+  at 12 h, so trips out to the giants or Pluto ended half way, and from Saturn the planned path
+  ended before it had left Saturn). Steps are long where nothing is near and short near any sphere
+  of influence, so no pass is stepped over (`PatchedConics.step`); up to 6 legs (Saturn → Sun →
+  Uranus → Miranda...). Offline each path takes 1–6 ms to work out. Focused on any other body (Tab
+  or a click), your whole path, the planned one, the node and the editor are drawn there too
+  (before, only round a giant; elsewhere your orbit was one plain conic). Shift + scroll zooms four
+  times as fast (`test mappath`). After a leg round the Sun, the leg round the body you
+  reach starts right where the Sun leg ends (it was drawn off its end by how far your home planet
+  moved meanwhile); the ghost "X when you leave" marks only leaving home. Body names are written
+  only where they don't pile up (24 px from their parent on screen, or the body in focus).
 - **Auto burn** (B, or the map button) flies a node; nodes far ahead stay put on the orbit while it is
   re-measured (`orbit/NodeLock`).
 
@@ -807,24 +881,42 @@ rings are sampled on each ring, `GasGiant.ringSamples`, so they show at a hundre
   and Titan had no Sun or stars because `MoonEffects` registered vanilla's inherited
   `DimensionSpecialEffects.NetherEffects`, a cave sky, instead of ours; now fully qualified.) Ambient particles (the Nether's ash and spores) stop more than 48 blocks above the
   ground, so they don't hang in space over the open Nether (`mixin/client/ClientLevelSkyMixin`). In space round Jupiter or Saturn the view is built round
-  the giant's nearest own moon, and moons behind the giant are hidden.
+  the giant's nearest own moon, and moons behind the giant are hidden. A moon only partly behind a
+  giant (Dec 10) is cut off at the giant's edge: the giant's near side is written into the depth
+  buffer before the moon's globe (`GlobeRenderer.occludeByGiants`; `test sky` checks the geometry
+  and says what is covered now).
+- **Every body in the sky** (Dec 10): before, only the paired body (the Moon from the Overworld,
+  the Overworld from elsewhere, Pluto/Charon) and the four giants were drawn; Mars, the Nether,
+  Pluto and all the giants' moons were missing. Now all of them, farthest first so nearer ones
+  cover farther ones. Each is a lit ball with its own survey map (`LocalSkyRenderer.drawPlanet`),
+  with its air's rim when big enough; one smaller than 1.6 pixels (radius) at the current zoom is
+  the same mapped ball made that big, with a faint halo in its colour, so through a spyglass you
+  see the real body (the giants work the same way). A ball's night side is faintly lit (8%), so a
+  backlit moon is a dim disc, not a black hole in the stars. Under air a far one shows with the
+  stars (at night) and a big one adds light like the Moon; in space always. The paired body (the
+  Overworld from elsewhere) is drawn the old way only when it is over 1° in that sky, else like the
+  rest (from Io it was a lost pixel while the smaller Moon showed). Under air a ball is blended over the sky (not
+  added to it: by day the Nether was a washed-out pink ball), its night side fading into the sky.
+  A world whose dimension was replaced (like a Nether moved aside) has no survey map until it is
+  pregenerated again: stand in it and run `/spacemod pregen restart`; until then it shows in its
+  plain colour. `test sky` checks the
+  rules and how many were drawn.
 
 ### Tests added in this period
 `test mars`, `test sunsurface`, `test sunview`, `test nether`, `test jupiter`, `test jovian`,
-`test saturn`, `test uranus`, `test neptune`, `test pluto`, `test gravity`, `test glowstone`, `test transfer`, `test warp`, `test nodelock`, `test autoburn`, `test relief`,
+`test saturn`, `test uranus`, `test neptune`, `test pluto`, `test gravity`, `test glowstone`, `test correction`, `test moonreturn`, `test chain`, `test mappath`, `test transfer`, `test warp`, `test nodelock`, `test autoburn`, `test relief`,
 `test drag`, `test thruster`, `test sky` (client: the sky each world really gets) (and the
 `test weather ...` family). Project notes for each feature
 are in the claude.ai project ("spacemod ksp style planets").
 
-### Known issues (Dec 6)
-- A moon only partly behind Jupiter, Saturn or Uranus is still drawn whole.
-- All in one from **Saturn** to Triton fails the same way (offline); from the Overworld, Mars and
-  Uranus it works.
-- All in one from **Saturn** to Miranda or Ariel (Uranus's inner moons) fails after the capture
-  ("No encounter found", about 350 / 165 km off): the arrival from Saturn crosses Uranus's upright
-  equator steeply and the planner can't turn the plane that far from the capture orbit. From the
-  Overworld all five moons work, and from Saturn Umbriel, Titania and Oberon do; for Miranda or Ariel
-  from Saturn, plan to Umbriel or Titania first, then on (offline check, Dec 6).
+- **Logging in in space outside every bubble** (Dec 10 fix): the new bubble's re-centring used the
+  player's bounds from before they were moved to its slot, flung them out by as much again (out of the
+  Overworld's sphere of influence) and the next tick made yet another bubble, further out each time
+  (111 in a minute, a plain blue sky). Adopting now moves the bounds too (`SpaceBubbles.adopt`).
+
+### Known issues
+- None open from Dec 6–10 (moons partly behind a giant, Saturn all-in-one plans and moon → planet
+  plans were fixed on Dec 10).
 
 ## Deferred work (recorded Nov 27)
 - **Local server day/night.** The client sky and globe follow the local sun (Celestial / SkyMath),

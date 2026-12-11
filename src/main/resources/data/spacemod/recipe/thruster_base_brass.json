@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " P ",
+    "B B",
+    "BTB"
+  ],
+  "key": {
+    "P": {
+      "item": "create:precision_mechanism"
+    },
+    "B": {
+      "item": "create:brass_block"
+    },
+    "T": {
+      "item": "spacemod:thruster_base_diamond"
+    }
+  },
+  "result": {
+    "id": "spacemod:thruster_base_brass",
+    "count": 1
+  }
+}

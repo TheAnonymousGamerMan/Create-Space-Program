@@ -28,6 +28,11 @@ public final class Craft {
     // controls (server-owned throttle, last pilot input)
     public double throttle;
     public float pitch, yaw, roll;
+    /**
+     * The turn the Flight Computer asked for last physics tick (Dec 10), ship axes, length 0..1 (1: its
+     * full turning push): the Thrusters' gimbals swing their nozzles to help it.
+     */
+    public volatile double turnX, turnY, turnZ;
     public long lastInputTick = Long.MIN_VALUE;
     public UUID pilot;
     /** Chunk of this ship's pilot ticket (PilotTickets), or Long.MIN_VALUE. */

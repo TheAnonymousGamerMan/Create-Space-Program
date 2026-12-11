@@ -75,6 +75,9 @@ public final class LocalSkyRenderer {
 
         PoseStack pose = new PoseStack();
         pose.mulPose(frustum);
+        // one pixel's angle this frame (Dec 10: far planets are drawn at least MIN_PX pixels wide, at any zoom)
+        int winH = mc.getWindow().getHeight();
+        if (winH > 0 && projection.m11() > 0) pixelAngle = 2.0 / (projection.m11() * winH);
         float dim = (float) (1.0 - st.space());
         Vec3 sky = level.getSkyColor(camera.getPosition(), pt);
         FogRenderer.levelFogColor();
@@ -147,20 +150,31 @@ public final class LocalSkyRenderer {
             RenderSystem.setShader(GameRenderer::getPositionTexShader);
             fogSetup.run();
         }
-        // the other planet (the Moon, or the Overworld from the Moon): a lit sphere of its true size
-        drawOtherBody(tess, pose, st, level, clear, fogSetup);
-        // Jupiter and Saturn (Dec 6): their banded balls, from anywhere (no dimensions of their own);
-        // the farther first, so the nearer is drawn over it
+        // every other body (Dec 10: only the paired one, e.g. the Moon from the Overworld, and the four
+        // giants were drawn; Mars, the Nether, Pluto and every moon of a giant were missing), the
+        // farthest first so the nearer is drawn over it: the paired body as before, the giants with
+        // their bands and rings, the rest as lit balls from their maps or, too small to see as discs,
+        // as points of light
         {
             com.spacemod.orbit.SolarSystem sys = Celestial.system();
             com.spacemod.orbit.SolarSystem.Body hb = Celestial.bodyOf(st.planet().dimension());
-            // Uranus too (Dec 6): all three, farthest first
-            java.util.List<com.spacemod.orbit.SolarSystem.Body> giants = new java.util.ArrayList<>(java.util.List.of(sys.jupiter, sys.saturn, sys.uranus, sys.neptune));
-            if (hb != null) {
-                D3 hp = hb.position(st.t());
-                giants.sort(java.util.Comparator.comparingDouble(g -> -hp.sub(g.position(st.t())).length()));
+            com.spacemod.orbit.SolarSystem.Body other = Celestial.otherBodyOf(st.planet().dimension());
+            D3 cam = cameraCanonical(st, hb);
+            java.util.List<com.spacemod.orbit.SolarSystem.Body> all = new java.util.ArrayList<>();
+            for (com.spacemod.orbit.SolarSystem.Body b : sys.bodies()) if (b != sys.sun && b != hb) all.add(b);
+            all.sort(java.util.Comparator.comparingDouble(b -> -cam.sub(b.position(st.t())).length()));
+            int shown = 0;
+            for (com.spacemod.orbit.SolarSystem.Body b : all) {
+                // the paired body the old way only when it is big in this sky (the Moon from the
+                // Overworld, the Overworld from the Moon, Pluto and Charon): from Io the Overworld is
+                // 0.15 deg, which drawOtherBody drew at its true size, about a pixel, so it was lost
+                // (Dec 10) while the smaller Moon showed through drawPlanet
+                boolean bigPair = b == other && b.radius / Math.max(1, cam.sub(b.position(st.t())).length()) > Math.sin(Math.toRadians(1.0));
+                if (bigPair) drawOtherBody(tess, pose, st, level, clear, fogSetup);
+                else if (com.spacemod.planet.GasGiant.is(b)) drawGasGiant(tess, pose, st, clear, fogSetup, b);
+                else if (drawPlanet(tess, pose, st, clear, fogSetup, b, stars)) shown++;
             }
-            for (com.spacemod.orbit.SolarSystem.Body g : giants) drawGasGiant(tess, pose, st, clear, fogSetup, g);
+            lastBodies = shown;
         }
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         RenderSystem.disableBlend();
@@ -439,6 +453,191 @@ public final class LocalSkyRenderer {
         additive();
         RenderSystem.enableCull();
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+    }
+
+    /** How many bodies (besides the paired one and the giants) the last frame drew, for /spacemod test sky. */
+    public static volatile int lastBodies;
+
+    /** The camera's canonical (solar-system) position: home's centre plus the camera over it. */
+    static D3 cameraCanonical(LocalSky.State st, com.spacemod.orbit.SolarSystem.Body hb) {
+        double t = st.t();
+        double[] upC = st.radialClient();
+        com.spacemod.planet.CubeSphere.V3 upB = st.axes().toPlanet(upC[0], upC[1], upC[2]);
+        double ul = Math.sqrt(upB.x() * upB.x() + upB.y() * upB.y() + upB.z() * upB.z());
+        D3 at = new D3(upB.x(), upB.y(), upB.z()).scale((st.planet().radius() + st.height()) / ul);
+        return hb.position(t).add(Celestial.bodyToCanonical(st.planet().dimension(), at, t));
+    }
+
+    /**
+     * Smallest a body is drawn, in screen pixels of radius (Dec 10: far planets were flat coloured
+     * points; the user wanted them drawn with their maps, so through a spyglass they show as
+     * themselves): a smaller one is its own lit, mapped ball made this big, as the giants are.
+     */
+    public static final double MIN_PX = 1.6;
+
+    /** The angle one screen pixel spans at the centre (radians), from the last frame's projection and window. */
+    public static volatile double pixelAngle = Math.toRadians(0.065);
+
+    /**
+     * How a body looks from a camera (pure, Dec 10): its angular radius, the radius drawn (at least
+     * minRadius), the lit share of its face (0 new, 1 full) and whether it is drawn bigger than it is.
+     * toBody: camera to the body's centre; sunFromBody: unit, the body to the Sun.
+     */
+    public record Look(double alpha, double drawn, double lit, boolean scaledUp) {}
+
+    public static Look look(D3 toBody, double R, D3 sunFromBody, double minRadius) {
+        double dist = toBody.length();
+        double alpha = Math.asin(Math.min(1, R / dist));
+        double cosPhase = -toBody.scale(1 / dist).dot(sunFromBody); // the Sun and the camera on the same side: full
+        double drawn = Math.max(alpha, minRadius);
+        return new Look(alpha, drawn, 0.5 * (1 + cosPhase), drawn > alpha * 1.0001);
+    }
+
+    /**
+     * A planet or moon with a surface (Dec 10), seen from anywhere: a ball in its true place, each
+     * vertex an exact ray hit from the camera, coloured from its survey map (SkyTextures, the same
+     * as the paired body) and lit by the Sun, with its air's rim; at its true size, or, smaller than
+     * MIN_PX pixels, the same picture made that big with a faint halo in its colour so it still
+     * shows. In space opaque; under air a true-size ball adds light like the Moon and a scaled-up one
+     * shows with the stars only. Hidden below the horizon on a planet. True if anything was drawn.
+     */
+    private static boolean drawPlanet(Tesselator tess, PoseStack pose, LocalSky.State st, float clear, Runnable fogSetup,
+                                      com.spacemod.orbit.SolarSystem.Body b, float stars) {
+        com.spacemod.orbit.SolarSystem sys = Celestial.system();
+        net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> here = st.planet().dimension();
+        com.spacemod.orbit.SolarSystem.Body hb = Celestial.bodyOf(here);
+        double t = st.t();
+        com.spacemod.planet.GlobeFrame.Axes axes = st.axes();
+        double[] upC = st.radialClient();
+        D3 relCan = b.position(t).sub(cameraCanonical(st, hb));
+        D3 rel = Celestial.canonicalToBody(here, relCan, t);
+        double dist = rel.length(), R = b.radius;
+        if (!(dist > R * 1.0005)) return false;
+        D3 sunCan = sys.sun.position(t).sub(b.position(t)).normalize();
+        Look lk = look(relCan, R, sunCan, MIN_PX * pixelAngle);
+        D3 dB = rel.scale(1.0 / dist);
+        double[] d = norm(axes.toClient(new com.spacemod.planet.CubeSphere.V3(dB.x(), dB.y(), dB.z())));
+        double el = Math.asin(Math.max(-1, Math.min(1, d[0] * upC[0] + d[1] * upC[1] + d[2] * upC[2])));
+        if (el + st.local().dip() < -lk.drawn() - Math.toRadians(2.0)) return false;
+        int col = BodyColours.dot(b);
+        float cr = (col >> 16 & 0xFF) / 255F, cg = (col >> 8 & 0xFF) / 255F, cb = (col & 0xFF) / 255F;
+        boolean opaque = st.space() > 0.5;
+        float a = opaque ? 1.0F : lk.scaledUp() ? stars * clear : clear;
+        if (a <= 0.01F) return false;
+        FogRenderer.setupNoFog();
+        RenderSystem.disableCull();
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dim = com.spacemod.planet.Planets.dimensionNamed(b.name);
+        SkyTextures.Tex tex = dim == null ? null : SkyTextures.get(dim);
+        ResourceLocation texId = dim == null ? null : SkyTextures.texture(dim, tex, col & 0xFFFFFF);
+        D3 sunB = Celestial.canonicalToBody(here, sunCan, t);
+        double[] sc = axes.toClient(new com.spacemod.planet.CubeSphere.V3(sunB.x(), sunB.y(), sunB.z()));
+        double[] e1 = cross(d, new double[]{0, 1, 0});
+        if (len(e1) < 1e-4) e1 = cross(d, new double[]{1, 0, 0});
+        e1 = norm(e1);
+        double[] e2 = norm(cross(d, e1));
+        double alpha = lk.alpha(), scaleUp = lk.drawn() / alpha; // a far one is drawn bigger, same picture
+        double px = lk.drawn() / pixelAngle; // its radius on screen
+        int rings = px < 6 ? 6 : px < 30 ? 12 : 24, sectors = px < 6 ? 16 : px < 30 ? 32 : 64, n = (rings + 1) * sectors;
+        float[] pos = new float[n * 3], uvs = new float[n * 2], light = new float[n];
+        double sinA = Math.sin(alpha);
+        for (int i = 0; i <= rings; i++) {
+            double th = Math.asin(Math.min(1.0, sinA * Math.sin(i / (double) rings * Math.PI / 2)));
+            double ct = Math.cos(th), stt = Math.sin(th);
+            double s = dist * ct - Math.sqrt(Math.max(0.0, R * R - dist * dist * stt * stt)); // the ray's hit
+            double thDrawn = Math.min(Math.toRadians(88), th * scaleUp), cd = Math.cos(thDrawn), sd = Math.sin(thDrawn);
+            for (int k = 0; k < sectors; k++) {
+                double ph = 2 * Math.PI * k / sectors, cp = Math.cos(ph), sp = Math.sin(ph);
+                double wx = ct * d[0] + stt * (cp * e1[0] + sp * e2[0]);
+                double wy = ct * d[1] + stt * (cp * e1[1] + sp * e2[1]);
+                double wz = ct * d[2] + stt * (cp * e1[2] + sp * e2[2]);
+                double nx = (s * wx - dist * d[0]) / R, ny = (s * wy - dist * d[1]) / R, nz = (s * wz - dist * d[2]) / R;
+                int idx = i * sectors + k;
+                pos[idx * 3] = (float) (100.0 * (cd * d[0] + sd * (cp * e1[0] + sp * e2[0])));
+                pos[idx * 3 + 1] = (float) (100.0 * (cd * d[1] + sd * (cp * e1[1] + sp * e2[1])));
+                pos[idx * 3 + 2] = (float) (100.0 * (cd * d[2] + sd * (cp * e1[2] + sp * e2[2])));
+                if (dim != null) {
+                    com.spacemod.planet.CubeSphere.V3 nb = axes.toPlanet(nx, ny, nz);
+                    D3 ob = Celestial.canonicalToBody(dim, Celestial.bodyToCanonical(here, new D3(nb.x(), nb.y(), nb.z()), t), t);
+                    float[] uv = SkyTextures.uv(ob);
+                    uvs[idx * 2] = uv[0];
+                    uvs[idx * 2 + 1] = uv[1];
+                }
+                double lit = nx * sc[0] + ny * sc[1] + nz * sc[2];
+                // the night side faintly lit (Dec 10: Callisto beside Jupiter, its back to the Sun, was a
+                // black hole in the stars), as by light from its planet
+                light[idx] = (float) (Math.max(0.0, Math.min(1.0, lit * 1.2 + 0.05)) * 1.0 + 0.08);
+            }
+        }
+        // under air (Dec 10: the Nether from the Overworld by day, added onto the blue sky, was a
+        // washed-out pink ball): blended over the sky instead, its lit side showing its colours, its
+        // night side fading into the sky (the sky's own light is in front of it, as for the Moon by day)
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        Matrix4f m = pose.last().pose();
+        if (texId != null) {
+            RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+            RenderSystem.setShaderTexture(0, texId);
+            BufferBuilder bb = tess.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            float[] qu = new float[4];
+            for (int i = 0; i < rings; i++) {
+                for (int k = 0; k < sectors; k++) {
+                    int[] q = quad(i, k, sectors);
+                    float lo = 9, hi = -9;
+                    for (int c = 0; c < 4; c++) { qu[c] = uvs[q[c] * 2]; lo = Math.min(lo, qu[c]); hi = Math.max(hi, qu[c]); }
+                    if (hi - lo > 0.5F) for (int c = 0; c < 4; c++) if (qu[c] < 0.5F) qu[c] += 1.0F;
+                    for (int c = 0; c < 4; c++) {
+                        int v = q[c];
+                        float l = Math.min(1.0F, light[v]);
+                        float av = opaque ? a : a * Math.min(1.0F, l * 1.4F);
+                        bb.addVertex(m, pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]).setUv(qu[c], uvs[v * 2 + 1]).setColor(l, l, l, av);
+                    }
+                }
+            }
+            BufferUploader.drawWithShader(bb.buildOrThrow());
+        } else { // no map yet: its colour, lit
+            RenderSystem.setShader(GameRenderer::getPositionColorShader);
+            BufferBuilder bb = tess.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+            for (int i = 0; i < rings; i++) {
+                for (int k = 0; k < sectors; k++) {
+                    for (int v : quad(i, k, sectors)) {
+                        float l = Math.min(1.0F, light[v]);
+                        float av = opaque ? a : a * Math.min(1.0F, l * 1.4F);
+                        bb.addVertex(m, pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]).setColor(cr * l, cg * l, cb * l, av);
+                    }
+                }
+            }
+            BufferUploader.drawWithShader(bb.buildOrThrow());
+        }
+        // made bigger than it is: a faint halo in its colour (lifted if dark, by its phase), so a
+        // ball a few pixels wide still stands out from the stars
+        if (lk.scaledUp()) {
+            float mx = Math.max(cr, Math.max(cg, cb)), lift = mx < 0.75F ? 0.75F / Math.max(0.05F, mx) : 1.0F;
+            float k = (float) (0.4 + 0.6 * lk.lit()) * lift;
+            additive();
+            RenderSystem.setShader(GameRenderer::getPositionColorShader);
+            pose.pushPose();
+            pose.mulPose(new Quaternionf().rotationTo(0.0F, 1.0F, 0.0F, (float) d[0], (float) d[1], (float) d[2]));
+            float r0 = (float) (100.0 * Math.tan(lk.drawn()));
+            ring(tess, pose.last().pose(), r0 * 0.9F, r0 * 2.6F, Math.min(1, cr * k), Math.min(1, cg * k), Math.min(1, cb * k), 0.3F * a, 0.0F);
+            pose.popPose();
+        }
+        // its air: the rim, in the colour the globe gives it from space
+        float[] air = dim == null || lk.scaledUp() ? null : com.spacemod.client.globe.GlobeRenderer.airColour(dim);
+        if (air != null) {
+            additive();
+            RenderSystem.setShader(GameRenderer::getPositionColorShader);
+            pose.pushPose();
+            pose.mulPose(new Quaternionf().rotationTo(0.0F, 1.0F, 0.0F, (float) d[0], (float) d[1], (float) d[2]));
+            float r0 = (float) (100.0 * Math.tan(Math.min(Math.toRadians(88), alpha * 0.97)));
+            float r1 = (float) (100.0 * Math.tan(Math.min(Math.toRadians(89), alpha * 1.06)));
+            ring(tess, pose.last().pose(), r0, r1, air[0], air[1], air[2], 0.35F * Math.min(1, air[3]) * clear, 0.0F);
+            pose.popPose();
+        }
+        RenderSystem.enableCull();
+        additive();
+        fogSetup.run();
+        return true;
     }
 
     /** Smallest Jupiter is drawn (radius): far away it is a bright point, not nothing. */

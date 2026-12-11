@@ -68,9 +68,9 @@ public final class FlightCommand {
     }
 
     /**
-     * A small rocket: one Rocket Engine (nozzle down) under a 3 x 3 iron deck, a Create seat in
-     * the middle and a Flight Computer (nose up, top towards you) in front of it, assembled into
-     * a Sable ship.
+     * A small rocket: a Thruster (Thruster Top on a Thruster Base, nozzle down; Dec 10, was a Rocket
+     * Engine) under a 3 x 3 iron deck, a Create seat in the middle and a Flight Computer (nose up,
+     * top towards you) in front of it, assembled into a Sable ship.
      */
     private static int testShip(CommandContext<CommandSourceStack> ctx) {
         ServerPlayer p = ctx.getSource().getPlayer();
@@ -92,12 +92,15 @@ public final class FlightCommand {
         return 1;
     }
 
-    /** Build and assemble the test rocket with its engine at base, computer towards look; null if Sable refused. */
+    /**
+     * Build and assemble the test rocket: an iron Thruster (its Top at base, its Base below,
+     * gimballed), a 3 x 3 iron deck, a seat and the Flight Computer towards look; null if Sable refused.
+     * Used by ship build and the drag, auto burn and docking tests (the one-block Rocket Engine is gone, Dec 11).
+     */
     public static ServerSubLevel buildTestShip(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos base, net.minecraft.core.Direction look) {
         java.util.List<net.minecraft.core.BlockPos> blocks = new java.util.ArrayList<>();
-        net.minecraft.world.level.block.state.BlockState engine = com.spacemod.content.SpaceBlocks.ROCKET_ENGINE.get().defaultBlockState()
-                .setValue(com.spacemod.content.RocketEngineBlock.FACING, net.minecraft.core.Direction.DOWN);
-        set(level, blocks, base, engine);
+        set(level, blocks, base.below(), com.spacemod.content.SpaceBlocks.THRUSTER_BASE.get().defaultBlockState());
+        set(level, blocks, base, com.spacemod.content.SpaceBlocks.THRUSTER_TOP.get().defaultBlockState());
         for (int dx = -1; dx <= 1; dx++)
             for (int dz = -1; dz <= 1; dz++)
                 set(level, blocks, base.offset(dx, 1, dz), net.minecraft.world.level.block.Blocks.IRON_BLOCK.defaultBlockState());
@@ -108,7 +111,7 @@ public final class FlightCommand {
                 .setValue(com.spacemod.content.FlightComputerBlock.FACING, net.minecraft.core.Direction.UP)
                 .setValue(com.spacemod.content.FlightComputerBlock.TOP, look);
         set(level, blocks, base.relative(look).above(2), computer);
-        net.minecraft.core.BlockPos min = base.offset(-1, 0, -1), max = base.offset(1, 2, 1);
+        net.minecraft.core.BlockPos min = base.offset(-1, -1, -1), max = base.offset(1, 2, 1);
         return dev.ryanhcode.sable.api.SubLevelAssemblyHelper.assembleBlocks(level, base.above(), blocks,
                 new dev.ryanhcode.sable.companion.math.BoundingBox3i(min.getX(), min.getY(), min.getZ(), max.getX(), max.getY(), max.getZ()));
     }

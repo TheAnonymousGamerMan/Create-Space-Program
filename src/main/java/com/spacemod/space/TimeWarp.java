@@ -311,7 +311,7 @@ public final class TimeWarp {
 
     /** onward: the body asked for when this plan goes to a first stop before it (Dec 6), else null. */
     private record PlanJob(ServerPlayer player, UUID ship, CompletableFuture<TransferPlanner.Plan> job, String target,
-                           @Nullable String onward, double onwardAim) {}
+                           @Nullable String onward, double onwardAim, double aim) {}
     private static final List<PlanJob> PLANS = new ArrayList<>();
 
     /**
@@ -360,6 +360,7 @@ public final class TimeWarp {
         if (home == null) return "Where are you? (no reference body)";
         for (PlanJob j : PLANS) if (j.player() == p) return "Already planning...";
         ONWARD.remove(p.getUUID()); // a new plan replaces one that was going on past its first stop
+        if (home != sys.sun) CRUISE.remove(p.getUUID()); // and its course corrections (a plan from round the Sun is one itself)
         // a moon of another planet (Mars -> Io, Dec 6): first to that planet, then plan again from round it
         final SolarSystem.Body target = firstStop(home, asked);
         String via = target == asked ? "" : String.format(" First stop: %s (%s goes round it); there a capture node is set at periapsis, and after it the plan goes on to %s by itself.",
@@ -375,7 +376,7 @@ public final class TimeWarp {
         CompletableFuture<TransferPlanner.Plan> job = CompletableFuture.supplyAsync(() -> TransferPlanner.plan(sys, home, target, t, r, v, aim),
                 cmd -> { Thread th = new Thread(cmd, "spacemod transfer planner"); th.setDaemon(true); th.start(); });
         PLANS.add(new PlanJob(p, ship.getUniqueId(), job, target.name, target == asked ? null : asked.name,
-                Double.isFinite(aimAlt) ? aimAlt : defaultAim(asked)));
+                Double.isFinite(aimAlt) ? aimAlt : defaultAim(asked), aim));
         return String.format("Planning %s -> %s (periapsis %.0f m above %s)...%s", home.name, target.name, aim, target.name, via);
     }
 
@@ -389,6 +390,7 @@ public final class TimeWarp {
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         if (!ONWARD.isEmpty() && event.getServer().getTickCount() % 10 == 0) onwardTick(event.getServer());
+        if (!CRUISE.isEmpty() && event.getServer().getTickCount() % 20 == 5) cruiseTick(event.getServer());
         if (PLANS.isEmpty()) return;
         for (PlanJob j : new ArrayList<>(PLANS)) {
             if (!j.job().isDone()) continue;
@@ -415,6 +417,14 @@ public final class TimeWarp {
             String msg = (plan.ok() ? "Plan to " + j.target() + ": " : "Plan to " + j.target() + " failed, your node is unchanged: ") + plan.note()
                     + (set ? String.format(" Node set in %s%s.", duration(wait),
                     SpaceBubbles.isSpace(j.player().serverLevel()) ? " — warp to it with the > key or /spacemod warp to node" : "") : "");
+            // a trip to another planet (Dec 10): course corrections on the way, by themselves
+            SolarSystem.Body tb = Celestial.system().byName(j.target());
+            // (from a planet only: a moon's way down to its planet needs none, Dec 10)
+            SolarSystem.Body hb = c == null ? null : homeOf(j.player(), c, Celestial.system());
+            if (set && tb != null && tb.parent == Celestial.system().sun && hb != null && hb.parent == Celestial.system().sun) {
+                CRUISE.put(j.player().getUUID(), new Cruise(j.ship(), j.target(), j.aim(), plan.dv()));
+                msg += " Once you're out round the Sun, a course correction is planned for you.";
+            }
             if (set && j.onward() != null) {
                 ONWARD.put(j.player().getUUID(), new OnwardLeg(j.ship(), j.target(), j.onward(), j.onwardAim()));
                 msg += " Then on to " + j.onward() + " from round " + j.target() + ".";
@@ -489,6 +499,99 @@ public final class TimeWarp {
                         p.displayClientMessage(Component.literal("The capture node is gone and you're not in orbit round " + via.name + "; plan to " + target.name + " again once you are."), false);
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Course corrections on a trip to another planet (Dec 10, after a Pluto -> Overworld trip came in
+     * with its periapsis 527 m under the ground instead of 700 m up: 103 h of coasting grow small
+     * differences between the plan and the flight). Per player, set when a plan to a planet is set.
+     * stage 0: still at home; 1: out round the Sun, first correction being planned; 2: waiting for
+     * the halfway point; 3: the second being planned; done after that (or on arriving, or a new plan).
+     */
+    static final class Cruise {
+        final UUID ship;
+        final String target;
+        final double aim;
+        int stage;
+        double halfway = Double.NaN;
+        @Nullable CompletableFuture<TransferPlanner.Plan> job;
+        final double burn; // the departure burn (m/s): a correction is a small part of it
+        Cruise(UUID ship, String target, double aim, double burn) { this.ship = ship; this.target = target; this.aim = aim; this.burn = burn; }
+    }
+    static final java.util.Map<UUID, Cruise> CRUISE = new java.util.concurrent.ConcurrentHashMap<>();
+    /** A correction smaller than this isn't worth a node (m/s). */
+    public static final double CORRECTION_MIN = 0.05;
+
+    static void cruiseTick(net.minecraft.server.MinecraftServer server) {
+        SolarSystem sys = Celestial.system();
+        for (var e : new ArrayList<>(CRUISE.entrySet())) {
+            Cruise cr = e.getValue();
+            ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
+            ServerSubLevel ship = p == null ? null : Flight.shipOf(p);
+            if (ship == null || !ship.getUniqueId().equals(cr.ship)) continue; // off the ship for now: keep it
+            Craft c = Flight.craft(ship);
+            if (c == null || c.latest == null) continue;
+            SolarSystem.Body home = homeOf(p, c, sys), target = sys.byName(cr.target);
+            if (target == null || home == target) { CRUISE.remove(e.getKey()); continue; } // arrived
+            if (home != sys.sun) {
+                if (cr.stage > 0) CRUISE.remove(e.getKey()); // somewhere else after all
+                continue; // still at home: the departure burn first
+            }
+            double t = c.latestTime;
+            switch (cr.stage) {
+                case 0, 2 -> {
+                    if (c.nodeActive) continue; // a node of the player's own first
+                    if (cr.stage == 2 && !(t >= cr.halfway)) continue;
+                    D3 r = c.latest.r(), v = c.latest.v();
+                    cr.job = CompletableFuture.supplyAsync(() -> TransferPlanner.plan(sys, sys.sun, target, t, r, v, cr.aim),
+                            cmd -> { Thread th = new Thread(cmd, "spacemod course correction"); th.setDaemon(true); th.start(); });
+                    cr.stage++;
+                    p.displayClientMessage(Component.literal("Planning a course correction to " + target.name + "..."), true);
+                }
+                case 1, 3 -> {
+                    if (cr.job == null || !cr.job.isDone()) continue;
+                    TransferPlanner.Plan q;
+                    try { q = cr.job.get(); } catch (Exception ex) { q = null; SpaceMod.LOGGER.error("[plan] correction failed", ex); }
+                    boolean second = cr.stage == 3;
+                    String msg;
+                    if (q == null || !q.ok()) {
+                        msg = "Course correction to " + target.name + ": none found" + (q == null ? "" : " (" + q.note() + ")") + "; plan to " + target.name + " again to try.";
+                        CRUISE.remove(e.getKey());
+                    } else if (q.dv() >= CORRECTION_MIN && q.nodeTime() < c.latestTime + 5) {
+                        // time warp ran past the burn while it was being worked out: again, from here
+                        cr.stage--;
+                        continue;
+                    } else {
+                        double mu = Flight.muFor(p.serverLevel(), ship);
+                        if (q.dv() > Math.max(5.0, 0.5 * cr.burn)) {
+                            // far more than a correction: the path has gone somewhere else (Dec 10,
+                            // offline a 1% off departure stayed round home and wanted 244 m/s)
+                            msg = String.format("Course correction to %s would take %.1f m/s, more than a correction should: plan to %s again from here.", target.name, q.dv(), target.name);
+                            CRUISE.remove(e.getKey());
+                            p.displayClientMessage(Component.literal(msg), false);
+                            SpaceMod.LOGGER.info("[plan] {}: {}", p.getScoreboardName(), msg);
+                            continue;
+                        }
+                        if (q.dv() < CORRECTION_MIN || !Double.isFinite(mu)) {
+                            msg = String.format("On course for %s (a correction would be only %.2f m/s): periapsis %.0f m above it.", target.name, q.dv(), q.peAlt());
+                        } else {
+                            Flight.setNode(mu, c, true, q.nodeTime(), q.pro(), q.nrm(), q.rad());
+                            msg = String.format("Course correction to %s set in %s: %.2f m/s, for a periapsis %.0f m above it. Time warp stops before it.",
+                                    target.name, duration(q.nodeTime() - c.latestTime), q.dv(), q.peAlt());
+                        }
+                        if (second) CRUISE.remove(e.getKey());
+                        else {
+                            cr.halfway = c.latestTime + 0.5 * Math.max(0, q.arrive() - c.latestTime);
+                            cr.stage = 2;
+                            msg += String.format(" Another check halfway, in %s.", duration(cr.halfway - c.latestTime));
+                        }
+                    }
+                    p.displayClientMessage(Component.literal(msg), false);
+                    SpaceMod.LOGGER.info("[plan] {}: {}", p.getScoreboardName(), msg);
+                }
+                default -> CRUISE.remove(e.getKey());
             }
         }
     }

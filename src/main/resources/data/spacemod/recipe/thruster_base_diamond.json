@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " D ",
+    "D D",
+    "DTD"
+  ],
+  "key": {
+    "D": {
+      "item": "minecraft:diamond"
+    },
+    "T": {
+      "item": "spacemod:thruster_base"
+    }
+  },
+  "result": {
+    "id": "spacemod:thruster_base_diamond",
+    "count": 1
+  }
+}

@@ -19,7 +19,6 @@
   "spacemod.createWorld.planetSize.value": "Planet: %s around (radius ~%s)",
   "spacemod.createWorld.planetSize.off": "Planet: off (flat World Type)",
   "spacemod.createWorld.planetSize.tooltip": "How big the round Overworld is. Smaller planets curve more and take less time to fly around. Same as choosing a Planet world type.",
-  "block.spacemod.rocket_engine": "Rocket Engine",
   "block.spacemod.flight_computer": "Flight Computer",
   "itemGroup.spacemod.spacecraft": "Spacecraft",
   "key.spacemod.throttle_up": "Throttle up (while piloting)",
@@ -32,7 +31,7 @@
   "key.spacemod.warp_off": "Time warp off",
   "key.spacemod.auto_burn": "Auto burn (maneuver node)",
   "key.spacemod.map_frame": "World map in flight: space-fixed / planet-fixed view",
-  "block.spacemod.thruster_base": "Thruster Base",
+  "block.spacemod.thruster_base": "Iron Thruster Base",
   "block.spacemod.thruster_top": "Thruster Top",
   "block.spacemod.weather_radar": "Weather Radar",
   "block.spacemod.low_pressurizer": "Low Pressurizer",
@@ -80,5 +79,8 @@
   "biome.spacemod.charon_mordor": "Mordor",
   "biome.spacemod.charon_plains": "Charon Plains",
   "biome.spacemod.charon_canyons": "Charon Canyons",
-  "item.spacemod.gravity_boots": "Gravity Boots"
+  "item.spacemod.gravity_boots": "Gravity Boots",
+  "block.spacemod.thruster_base_diamond": "Diamond Thruster Base",
+  "block.spacemod.thruster_base_brass": "Brass Thruster Base",
+  "block.spacemod.thruster_base_netherite": "Netherite Thruster Base"
 }

@@ -1,19 +1,27 @@
 package com.spacemod.content;
 
+import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * The bottom half of the newer thruster (user's Blockbench model "rocket1", Dec 2; replaced the
- * Nov 29 one). Decorative for now: it will become part of the thruster later. Its outline and
- * collision follow the model's parts (the top cap, a pixel above the block, is cut at its top).
+ * The bottom half of the Thruster, its nozzle bell (user's Blockbench model "rocket1", Dec 2). Its
+ * outline and collision follow the model's parts (the top cap, a pixel above the block, is cut at
+ * its top). Dec 10: the bell gimbals: it is drawn by ThrusterBaseRenderer, swung about its top by
+ * the tilt the Thruster Top above gives it (ThrusterBaseBlockEntity), not as a fixed block model.
  */
-public class ThrusterBaseBlock extends Block {
+public class ThrusterBaseBlock extends BaseEntityBlock {
+    /** Its tier (Dec 10): iron, diamond, brass or netherite, each a block of its own. */
+    public final ThrusterTier tier;
+
     private static final VoxelShape SHAPE = Shapes.or(
             Block.box(2, 4, 5, 3, 6, 11),
             Block.box(1, 2, 5, 2, 4, 11),
@@ -93,8 +101,42 @@ public class ThrusterBaseBlock extends Block {
             Block.box(5, 4, 13, 11, 6, 14),
             Block.box(5, 2, 14, 11, 4, 15));
 
-    public ThrusterBaseBlock(Properties properties) {
+    public ThrusterBaseBlock(Properties properties, ThrusterTier tier) {
         super(properties);
+        this.tier = tier;
+    }
+
+    @Override
+    protected MapCodec<? extends BaseEntityBlock> codec() {
+        return simpleCodec(p -> new ThrusterBaseBlock(p, tier));
+    }
+
+    /** What its tier gives (Dec 10). */
+    @Override
+    public void appendHoverText(net.minecraft.world.item.ItemStack stack, net.minecraft.world.item.Item.TooltipContext context,
+                                java.util.List<net.minecraft.network.chat.Component> tooltip, net.minecraft.world.item.TooltipFlag flag) {
+        net.minecraft.ChatFormatting grey = net.minecraft.ChatFormatting.GRAY;
+        tooltip.add(net.minecraft.network.chat.Component.literal("Tier " + tier.number + ": " + tier.material).withStyle(net.minecraft.ChatFormatting.GOLD));
+        tooltip.add(net.minecraft.network.chat.Component.literal(String.format("Thrust x%s with a Thruster Top on it",
+                fmt(tier.thrust))).withStyle(grey));
+        tooltip.add(net.minecraft.network.chat.Component.literal(String.format("Gimbal ±%s°", fmt(tier.gimbalDeg))).withStyle(grey));
+        tooltip.add(net.minecraft.network.chat.Component.literal(String.format("Thrust in space x%s", fmt(tier.space))).withStyle(grey));
+        tooltip.add(net.minecraft.network.chat.Component.literal(String.format("Fuel use x%.2f (no fuel yet)", tier.fuel)).withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+    }
+
+    private static String fmt(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
+    }
+
+    /** Drawn by its renderer (swung by the gimbal), not as a fixed model. */
+    @Override
+    protected RenderShape getRenderShape(BlockState state) {
+        return RenderShape.ENTITYBLOCK_ANIMATED;
+    }
+
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new ThrusterBaseBlockEntity(pos, state);
     }
 
     @Override

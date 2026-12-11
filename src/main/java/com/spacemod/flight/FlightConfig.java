@@ -25,7 +25,7 @@ public final class FlightConfig {
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
         b.push("flight");
-        ENGINE_THRUST = b.comment("Thrust of one Rocket Engine at full throttle, in Sable force units",
+        ENGINE_THRUST = b.comment("Thrust unit at full throttle, in Sable force units (an iron Thruster gives 2 of these)",
                         "(Sable mass units x m/s^2; most blocks weigh 1 mass unit, and surface gravity is 11 m/s^2,",
                         "so one engine lifts about thrust / 11 blocks)")
                 .defineInRange("engineThrust", 1500.0, 0.0, 1.0e7);

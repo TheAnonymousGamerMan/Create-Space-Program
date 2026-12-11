@@ -74,6 +74,10 @@ public class SpaceMod {
         NeoForge.EVENT_BUS.register(com.spacemod.planet.PlutoTest.class); // Dec 6
         NeoForge.EVENT_BUS.register(com.spacemod.flight.GravityTest.class); // Dec 8
         NeoForge.EVENT_BUS.register(com.spacemod.worldgen.NetherGlowTest.class); // Dec 8
+        NeoForge.EVENT_BUS.register(com.spacemod.space.CorrectionTest.class); // Dec 10
+        NeoForge.EVENT_BUS.register(com.spacemod.space.MoonReturnTest.class); // Dec 10
+        NeoForge.EVENT_BUS.register(com.spacemod.space.ChainTest.class); // Dec 10
+        NeoForge.EVENT_BUS.register(com.spacemod.space.MapPathTest.class); // Dec 10
         NeoForge.EVENT_BUS.register(com.spacemod.space.TimeWarp.class);
         NeoForge.EVENT_BUS.register(com.spacemod.space.WarpTest.class);
         NeoForge.EVENT_BUS.register(com.spacemod.command.HelpCommand.class);

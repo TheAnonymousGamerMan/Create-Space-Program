@@ -54,12 +54,18 @@ public final class TransferPlanner {
         if (target == home) return fail("You are already round " + home.name + ".");
         D3 r0 = home.fromLocal(rL), v0 = home.fromLocal(vL);
         Orbit o = Orbit.of(home.mu, r0, v0);
-        if (!o.closed()) return fail("Plan from a closed orbit round " + home.name + " (you are escaping it already).");
-        double P = o.period();
+        // round the Sun an open path is fine for a course correction (Dec 10: on these small worlds
+        // even the least escape from a planet leaves it faster than the Sun's escape speed there, so
+        // every trip between planets is a hyperbola round the Sun, and re-planning on the way failed)
+        boolean openRoundSun = !o.closed() && home.parent == null && o.rp <= target.orbit.a() + target.soi;
+        if (!o.closed() && !openRoundSun) return fail("Plan from a closed orbit round " + home.name + " (you are escaping it already).");
+        double P = o.closed() ? o.period() : target.orbit.period();
         boolean sibling = target.parent == home.parent && home.parent != null;
         boolean child = target.parent == home;
-        if (!sibling && !child) return fail("Automatic plans go from a planet to its neighbour (Overworld -> Mars) or to its moon.");
+        boolean down = home.parent != null && target == home.parent; // from a moon to its planet (Dec 10)
+        if (!sibling && !child && !down) return fail("Automatic plans go from a planet to its neighbour (Overworld -> Mars), to its moon, or from a moon to its planet.");
         Ctx x = new Ctx(sys, home, target, t, r0, v0, aimAlt);
+        x.down = down;
         if (home.parent == null) {
             // round the Sun: already on a path that reaches the target's orbit -> a correction; from
             // any other orbit (a low one after the Sun's surface, Dec 5) a Hohmann-like transfer out
@@ -71,7 +77,21 @@ public final class TransferPlanner {
 
         List<double[]> ranges = new ArrayList<>(); // {from, to, window}
         List<double[]> spare = new ArrayList<>(); // more windows, tried only when all of ranges fail (Dec 8)
-        if (sibling) {
+        if (down) {
+            // From a moon down to its planet (Dec 10: Charon -> Pluto, Io -> Jupiter, Triton -> Neptune
+            // were refused): leave the moon against its motion round the planet, so the path round
+            // the planet is an ellipse from the moon's distance down to the aimed periapsis. The
+            // speed kept at the edge of the moon's sphere of influence is the difference between the
+            // moon's speed and that ellipse's speed at its far end; any time works (the planet is at
+            // the centre), so one parking orbit is scanned for where to burn.
+            double am = home.orbit.a(), rp = target.radius + aimAlt, mu = target.mu;
+            double vh = Math.sqrt(mu / am) - Math.sqrt(mu * 2 * rp / (am * (am + rp)));
+            double vEdge2 = 2 * home.mu / home.soi;
+            x.vInf = Math.sqrt(Math.max(vh * vh - vEdge2, 0.05 * vEdge2));
+            x.esc = escapeTime(home, r0.length(), x.vInf);
+            double from = t + Math.min(60, 0.25 * P);
+            ranges.add(new double[]{from, from + 1.3 * P, Double.NaN, 0});
+        } else if (sibling) {
             // The speed the craft keeps when it leaves home's sphere of influence is what carries it to
             // the target: aim it at the Hohmann excess speed. On these small worlds home's gravity is
             // still strong at the edge of its sphere of influence (the Overworld's: 21 m/s escape
@@ -155,41 +175,131 @@ public final class TransferPlanner {
                 }
             }
         } else {
+            // a moon on an orbit tilted against the craft's (Dec 10: from Saturn the craft comes to
+            // Uranus 132 degrees off Miranda's plane): Lambert seeds straight at the moon too
+            D3 hc = r0.cross(v0), ht = target.orbit.position(t).cross(target.orbit.velocity(t));
+            x.tiltedOrbit = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, hc.normalize().dot(ht.normalize()))))) > 10;
             double from = t + Math.min(60, 0.25 * P);
             ranges.add(new double[]{from, from + 1.3 * synodic(P, target.orbit.period()), Double.NaN, 0});
         }
 
+        // Each phase's searches run side by side on their own copies (Dec 10: a plan from Pluto took
+        // up to a minute); the results are then taken in the same order with the same stops as one
+        // after another, so the plan chosen is the same.
         Plan best = null;
         double bestScore = Double.POSITIVE_INFINITY;
-        for (double[] range : ranges) {
-            Plan q = refine(x, range[0], range[1], range[2], range[3], P, 96);
+        List<Plan> first = runAll(x, jobs(ranges, 96, null), P);
+        for (int i = 0; i < first.size(); i++) {
+            Plan q = first.get(i);
             // a good plan beats any failed one; among good ones the cheapest, then the earliest
-            double score = (q.ok() ? 0 : 1e9 + q.missKm()) + q.dv() + 1e-4 * (q.nodeTime() - t);
+            double score = score(q, t);
             if (score < bestScore) { bestScore = score; best = q; }
-            if (q.ok() && ranges.size() > 1 && range == ranges.get(0)) {
+            if (q.ok() && ranges.size() > 1 && i == 0) {
                 // the best stand-in window worked: still look at the others only if this one is costly
                 if (q.dv() < 1.15 * Math.sqrt(Math.pow(x.vInf, 2) + 2 * home.mu / r0.length()) - Math.sqrt(home.mu / r0.length()) + 2) break;
             }
         }
-        // nothing found: the spare windows (other tilts and minima; Dec 8, tilted targets only)
-        for (double[] range : spare) {
-            if (best != null && best.ok()) break;
-            Plan q = refine(x, range[0], range[1], range[2], range[3], P, 96);
-            double score = (q.ok() ? 0 : 1e9 + q.missKm()) + q.dv() + 1e-4 * (q.nodeTime() - t);
-            if (score < bestScore) { bestScore = score; best = q; }
+        // nothing found, to a moon on an orbit tilted against the craft's: again with Lambert seeds
+        // (only then, so plans that worked before stay as they were)
+        if ((best == null || !best.ok()) && x.tiltedOrbit) {
+            x.tiltedChild = true;
+            for (Plan q : runAll(x, jobs(ranges, 96, null), P)) {
+                double score = score(q, t);
+                if (score < bestScore) { bestScore = score; best = q; }
+            }
         }
-        // nothing found: try again, scanning on other grids (the search can settle in a poor corner;
-        // Nov 30: from a polar orbit about a third of repeated plans missed)
-        for (int steps : new int[]{151, 67, 233}) {
-            if (best != null && best.ok()) break;
-            for (double[] range : ranges) {
-                Plan q = refine(x, range[0], range[1], range[2], range[3], P, steps);
-                double score = (q.ok() ? 0 : 1e9 + q.missKm()) + q.dv() + 1e-4 * (q.nodeTime() - t);
+        // nothing found: the spare windows (other tilts and minima; Dec 8, tilted targets only)
+        if ((best == null || !best.ok()) && !spare.isEmpty()) {
+            for (Plan q : runAll(x, jobs(spare, 96, null), P)) {
+                if (best != null && best.ok()) break;
+                double score = score(q, t);
+                if (score < bestScore) { bestScore = score; best = q; }
+            }
+        }
+        // nothing found, between planets: Lambert windows (Dec 10: Pluto -> Overworld on a 16384 world
+        // failed half the time): the way out and speed straight from a scan of leave times and trip times
+        if (sibling && (best == null || !best.ok())) {
+            List<Job> lj = new ArrayList<>();
+            for (double[] w : lambertWindows(x, P, 4))
+                lj.add(new Job(w[0] - 0.6 * P, w[0] + 0.6 * P, w[1], 0, 96, w[2], new D3(w[3], w[4], w[5])));
+            for (Plan q : runAll(x, lj, P)) {
+                double score = score(q, t);
                 if (score < bestScore) { bestScore = score; best = q; }
                 if (q.ok()) break;
             }
         }
+        // nothing found: try again, scanning on other grids (the search can settle in a poor corner;
+        // Nov 30: from a polar orbit about a third of repeated plans missed)
+        if (best == null || !best.ok()) {
+            int[] grids = {151, 67, 233};
+            List<Job> gj = new ArrayList<>();
+            for (int steps : grids) gj.addAll(jobs(ranges, steps, null));
+            List<Plan> gr = runAll(x, gj, P);
+            int k = 0;
+            outer:
+            for (int g = 0; g < grids.length; g++) {
+                if (best != null && best.ok()) break;
+                for (int i = 0; i < ranges.size(); i++) {
+                    Plan q = gr.get(k + i);
+                    double score = score(q, t);
+                    if (score < bestScore) { bestScore = score; best = q; }
+                    if (q.ok()) continue outer;
+                }
+                k += ranges.size();
+            }
+        }
+        // still nothing between planets round the Sun: a near miss that the automatic course
+        // correction fixes is good enough (Dec 10, TimeWarp.Cruise sets it by itself once out)
+        if (sibling && home.parent.parent == null && best != null && !best.ok() && Double.isFinite(best.nodeTime()))
+            best = withCorrection(x, best);
         return best;
+    }
+
+    /** One search: a range of node times, the window and tilt, the scan grid; and, from a Lambert window, its own excess speed and way out. */
+    private record Job(double from, double to, double window, double tilt, int steps, double vInf, D3 out) {}
+
+    private static List<Job> jobs(List<double[]> ranges, int steps, D3 out) {
+        List<Job> j = new ArrayList<>();
+        for (double[] r : ranges) j.add(new Job(r[0], r[1], r[2], r[3], steps, Double.NaN, out));
+        return j;
+    }
+
+    /** A good plan beats any failed one; among good ones the cheapest, then the earliest. */
+    private static double score(Plan q, double t) {
+        return (q.ok() ? 0 : 1e9 + q.missKm()) + q.dv() + 1e-4 * (q.nodeTime() - t);
+    }
+
+    /** The searches side by side, each on its own copy of the problem; results in the jobs' order. */
+    private static List<Plan> runAll(Ctx x, List<Job> jobs, double P) {
+        List<Ctx> cs = new ArrayList<>();
+        for (Job j : jobs) {
+            Ctx c = x.copy();
+            if (Double.isFinite(j.vInf())) c.vInf = j.vInf();
+            c.outOverride = j.out();
+            cs.add(c);
+        }
+        List<Plan> out = java.util.stream.IntStream.range(0, jobs.size()).parallel()
+                .mapToObj(i -> { Job j = jobs.get(i); return refine(cs.get(i), j.from(), j.to(), j.window(), j.tilt(), P, j.steps()); })
+                .toList();
+        for (Ctx c : cs) x.evaluations += c.evaluations;
+        return out;
+    }
+
+    /**
+     * The failed plan p, flown: out round the Sun, plan the correction there; if one is found within
+     * the cruise's limit (max(5 m/s, half the burn)), p as a good plan that counts on it.
+     */
+    private static Plan withCorrection(Ctx x, Plan p) {
+        SolarSystem.State s = x.afterNode(p.nodeTime(), p.pro(), p.nrm(), p.rad());
+        double end = s.t() + 4 * x.home.orbit.period();
+        SolarSystem.Body sun = x.home.parent;
+        while (s.ref() != sun && s.t() < end && s.relR().length() > s.ref().radius) s = x.sys.coast(s, 20, 20, 0.05, null);
+        if (s.ref() != sun) return p;
+        Plan q = plan(x.sys, sun, x.target, s.t(), sun.toLocal(s.relR()), sun.toLocal(s.relV()), x.aimAlt);
+        if (!q.ok() || q.dv() > Math.max(5, 0.5 * p.dv())) return p;
+        String note = String.format("Burn %.1f m/s at the node, then a course correction of about %.1f m/s once out round the Sun (planned and set for you); reaches %s's sphere of influence in %s, periapsis %.0f m above its surface.",
+                p.dv(), q.dv(), x.target.name, duration(q.arrive() - p.nodeTime()), q.peAlt());
+        return new Plan(true, p.nodeTime(), p.pro(), p.nrm(), p.rad(), q.arrive(), q.peAlt(), q.peTime(), 0, p.windowTime(), x.evaluations + q.evaluations(), note);
     }
 
     /**
@@ -203,6 +313,78 @@ public final class TransferPlanner {
         return v.scale(Math.cos(b)).add(n.scale(Math.sin(b))).normalize();
     }
 
+    /**
+     * The best n transfer windows between planets by Lambert's problem round the Sun: leave times over
+     * one synodic period (from the edge of home's sphere of influence on the way out) and trip times
+     * round the Hohmann one, both ways round; scored by the burn from the parking orbit. Each is
+     * {burn time, leave time, vInf, way out x, y, z}, at least 2% of a synodic period apart.
+     */
+    static List<double[]> lambertWindows(Ctx x, double P, int n) {
+        SolarSystem.Body home = x.home, target = x.target, sun = home.parent;
+        double rp = x.r0.length(), vc = Math.sqrt(home.mu / rp), vEdge2 = 2 * home.mu / home.soi;
+        double am = 0.5 * (home.orbit.a() + target.orbit.a());
+        double th = Math.PI * Math.sqrt(am * am * am / sun.mu);
+        double syn = x.sys.synodic(home, target), first = x.t + 0.5 * P;
+        List<double[]> all = new ArrayList<>();
+        int nl = 180;
+        for (int i = 0; i <= nl; i++) {
+            double tl = first + syn * i / nl;
+            D3 rH = home.position(tl).sub(sun.position(tl)), vH = home.velocity(tl).sub(sun.velocity(tl));
+            for (double k : new double[]{0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 1.0, 1.15, 1.3}) {
+                double tof = k * th;
+                D3 r2 = target.position(tl + tof).sub(sun.position(tl + tof));
+                for (boolean longWay : new boolean[]{false, true}) {
+                    // twice: the second from the edge of home's sphere of influence on the way found
+                    D3 out = null, dvL = null;
+                    for (int it = 0; it < 2; it++) {
+                        D3 r1 = out == null ? rH : rH.add(out.scale(home.soi));
+                        D3[] v = Lambert.solve(sun.mu, r1, r2, tof, longWay);
+                        if (v == null || !Double.isFinite(v[0].x())) { dvL = null; break; }
+                        dvL = v[0].sub(vH);
+                        out = dvL.normalize();
+                    }
+                    if (dvL == null) continue;
+                    double edge = dvL.length();
+                    double vInf = Math.sqrt(Math.max(edge * edge - vEdge2, 0.05 * vEdge2));
+                    double burn = Math.sqrt(vInf * vInf + 2 * home.mu / rp) - vc;
+                    double esc = escapeTime(home, rp, vInf);
+                    all.add(new double[]{tl - esc, tl, vInf, out.x(), out.y(), out.z(), burn});
+                }
+            }
+        }
+        all.sort((u, w) -> Double.compare(u[6], w[6]));
+        List<double[]> pick = new ArrayList<>();
+        for (double[] w : all) {
+            boolean near = false;
+            for (double[] q : pick) if (Math.abs(q[1] - w[1]) < 0.02 * syn) near = true;
+            if (!near) pick.add(w);
+            if (pick.size() >= n) break;
+        }
+        return pick;
+    }
+
+    /**
+     * Seeds that go straight at where the moon will be (Lambert, both ways round), for a few trip
+     * times round the Hohmann one from the craft's distance at tb out to the moon's.
+     */
+    static void lambertSeeds(Ctx x, double tb, List<double[]> seeds) {
+        Kepler.State at = Kepler.propagate(x.home.mu, x.r0, x.v0, Math.max(0, tb - x.t));
+        double am = 0.5 * (at.r().length() + x.target.orbit.a());
+        double th = Math.PI * Math.sqrt(am * am * am / x.home.mu);
+        Maneuver.Frame fr = Maneuver.frame(at);
+        for (double k : new double[]{0.6, 0.8, 1.0, 1.25, 1.6}) {
+            double tof = k * th;
+            D3 rt = x.target.orbit.position(Math.max(tb, x.t) + tof);
+            for (boolean longWay : new boolean[]{false, true}) {
+                D3[] v = Lambert.solve(x.home.mu, at.r(), rt, tof, longWay);
+                if (v == null || !Double.isFinite(v[0].x())) continue;
+                D3 dv = v[0].sub(at.v());
+                if (dv.length() > 20 * x.dvRef + 50) continue; // absurd ones
+                seeds.add(new double[]{tb, dv.dot(fr.prograde()), dv.dot(fr.normal()), dv.dot(fr.radial())});
+            }
+        }
+    }
+
     private static Plan refine(Ctx x, double from, double to, double windowTime, double tilt, double P, int steps) {
         SolarSystem.Body target = x.target;
 
@@ -211,21 +393,23 @@ public final class TransferPlanner {
         // inclined parking orbits work too); a moon: a vis-viva prograde burn up to its distance
         double best = Double.POSITIVE_INFINITY;
         double[] p = {from, 0, 0, 0};
-        D3 out = Double.isFinite(windowTime) ? tiltedWay(x.home, windowTime, tilt).scale(x.outward()) : null;
+        D3 out = x.outOverride != null ? x.outOverride : Double.isFinite(windowTime) ? tiltedWay(x.home, windowTime, tilt).scale(x.outward()) : null;
         x.dvRef = Math.max(1, Math.abs(guessPrograde(x, from)));
         for (int i = 0; i <= steps; i++) {
             double tb = from + (to - from) * i / steps;
             List<double[]> seeds = new ArrayList<>();
             seeds.add(new double[]{tb, guessPrograde(x, tb), 0, 0});
-            if (out != null) {
+            D3 outHere = x.down ? x.home.orbit.velocity(tb + x.esc).normalize().scale(-1) : out;
+            if (outHere != null) {
                 Kepler.State at = Kepler.propagate(x.home.mu, x.r0, x.v0, Math.max(0, tb - x.t));
-                D3 vNew = ejection(x.home.mu, at.r(), out, x.vInf, at.v());
+                D3 vNew = ejection(x.home.mu, at.r(), outHere, x.vInf, at.v());
                 if (vNew != null) {
                     Maneuver.Frame fr = Maneuver.frame(at);
                     D3 dv = vNew.sub(at.v());
                     seeds.add(new double[]{tb, dv.dot(fr.prograde()), dv.dot(fr.normal()), dv.dot(fr.radial())});
                 }
             }
+            if (x.tiltedChild) lambertSeeds(x, tb, seeds);
             for (double[] q : seeds) {
                 double c = x.scoreMiss(q);
                 if (c < best) { best = c; p = q; }
@@ -253,10 +437,17 @@ public final class TransferPlanner {
         }
         boolean ok = s.entered && s.peAlt > 0;
         String note;
-        if (ok) {
+        if (ok && x.down) {
+            note = String.format("Burn %.1f m/s at the node; leaves %s in %s, periapsis %.0f m above %s.",
+                    Math.sqrt(full[1] * full[1] + full[2] * full[2] + full[3] * full[3]), x.home.name, duration(s.arrive - full[0]), s.peAlt, target.name);
+        } else if (ok) {
             note = String.format("Burn %.1f m/s at the node; reaches %s's sphere of influence in %s, periapsis %.0f m above its surface.",
                     Math.sqrt(full[1] * full[1] + full[2] * full[2] + full[3] * full[3]), target.name, duration(s.arrive - full[0]), s.peAlt)
                     + (s.peAlt > 3 * x.aimAlt + 200 ? " Plan again once on the way for a small correction to bring the periapsis down." : "");
+        } else if (s.entered && x.down) {
+            note = String.format("Leaves %s but the periapsis is %.0f m below %s's surface: adjust the node by hand.", x.home.name, -s.peAlt, target.name);
+        } else if (x.down) {
+            note = String.format("No way down found: the burn doesn't leave %s.", x.home.name);
         } else if (s.entered) {
             note = String.format("Reaches %s but the periapsis is %.0f m below its surface: adjust the node by hand.", target.name, -s.peAlt);
         } else {
@@ -275,19 +466,37 @@ public final class TransferPlanner {
         double bestC = Double.POSITIVE_INFINITY;
         for (double lead : new double[]{60, 300, 900}) {
             double[] start = {x.t + lead, 0, 0, 0};
-            double[] q = search(xs -> xs[0] < x.t + 30 ? 1e9 : x.shoot(xs[0], xs[1], xs[2], xs[3]).cost
-                            + 0.02 * Math.sqrt(xs[1] * xs[1] + xs[2] * xs[2] + xs[3] * xs[3]),
-                    start, new double[]{Math.min(600, lead), 1, 1, 1}, 200, 1e-4);
-            double c = x.shoot(q[0], q[1], q[2], q[3]).cost + 0.02 * Math.sqrt(q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+            double[] q = search(xs -> xs[0] < x.t + 30 ? 1e9 : corrCost(x, xs), start, new double[]{Math.min(600, lead), 1, 1, 1}, 200, 1e-4);
+            double c = corrCost(x, q);
             if (c < bestC) { bestC = c; best = q; }
         }
         Shot s = x.shoot(best[0], best[1], best[2], best[3]);
+        // in, but the periapsis far from the aim: a last search on the periapsis alone, staying in
+        if (s.entered && Math.abs(s.peAlt - x.aimAlt) > 0.25 * x.aimAlt + 50) {
+            best = search(xs -> {
+                if (xs[0] < x.t + 30) return 1e12;
+                Shot q = x.shoot(xs[0], xs[1], xs[2], xs[3]);
+                return q.entered ? Math.abs(q.peAlt - x.aimAlt) + 10 * Math.sqrt(xs[1] * xs[1] + xs[2] * xs[2] + xs[3] * xs[3]) : 1e12;
+            }, best, new double[]{60, 0.2, 0.2, 0.2}, 200, 1e-4);
+            s = x.shoot(best[0], best[1], best[2], best[3]);
+        }
         boolean ok = s.entered && s.peAlt > 0;
         double dv = Math.sqrt(best[1] * best[1] + best[2] * best[2] + best[3] * best[3]);
         String note = ok ? String.format("Correction %.2f m/s at the node; reaches %s's sphere of influence in %s, periapsis %.0f m above its surface.",
                 dv, x.target.name, duration(s.arrive - best[0]), s.peAlt)
                 : String.format("No correction found: the best path passes %.1f km from %s.", s.miss / 1000, x.target.name);
         return new Plan(ok, best[0], best[1], best[2], best[3], s.arrive, s.peAlt, s.peTime, s.miss / 1000, Double.NaN, x.evaluations, note);
+    }
+
+    /**
+     * A correction's score: in, by how far the periapsis is from the aim on a log scale (Dec 10:
+     * off/(1+off) is flat far from the aim, so a correction to Neptune left the periapsis 582 km out
+     * and called it 0.00 m/s); a miss always worse; plus the delta-v.
+     */
+    private static double corrCost(Ctx x, double[] xs) {
+        Shot q = x.shoot(xs[0], xs[1], xs[2], xs[3]);
+        double c = q.entered ? Math.log1p(Math.abs(q.peAlt - x.aimAlt) / x.target.radius) : 20 + q.cost;
+        return c + 0.02 * Math.sqrt(xs[1] * xs[1] + xs[2] * xs[2] + xs[3] * xs[3]);
     }
 
     private static Plan fail(String why) {
@@ -399,7 +608,7 @@ public final class TransferPlanner {
         return p;
     }
 
-    static String duration(double s) {
+    public static String duration(double s) {
         if (!Double.isFinite(s)) return "?";
         long m = Math.round(s / 60);
         return m >= 60 ? String.format("%dh %02dm", m / 60, m % 60) : m + " min";
@@ -415,6 +624,11 @@ public final class TransferPlanner {
         double vInf; // planned excess speed leaving home (siblings)
         double dvRef = 1; // the size of a plain burn there, to weigh delta-v against a miss
         boolean fromParent; // a transfer from an orbit round the Sun to a planet (not a correction)
+        boolean down; // from a moon to its planet (Dec 10)
+        boolean tiltedOrbit; // the craft's orbit is tilted over 10 degrees against the moon's (Dec 10)
+        boolean tiltedChild; // use Lambert seeds (tilted, and the plain search failed; Dec 10)
+        D3 outOverride; // the way out of home's sphere of influence from a Lambert window (Dec 10), or null
+        double esc; // down: time from the burn to the edge of the moon's sphere of influence
 
         /** +1 to a sibling further out (leave along home's motion), -1 to one further in (Dec 5: the Nether). */
         double outward() {
@@ -423,13 +637,41 @@ public final class TransferPlanner {
 
         /** The stand-in score: a miss well inside the target's sphere of influence is as good as a hit; then the cheapest. */
         double scoreMiss(double[] q) {
+            if (down) {
+                // how far the periapsis round the planet is from the aim, in planet radii
+                double off = downOff(q[0], q[1], q[2], q[3]);
+                return off / target.radius + 0.5 * Math.sqrt(q[1] * q[1] + q[2] * q[2] + q[3] * q[3]) / dvRef;
+            }
             double miss = missOnly(q[0], q[1], q[2], q[3]);
             double dv = Math.sqrt(q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
             return Math.max(0, miss - 0.5 * target.soi) / target.soi + 0.5 * dv / dvRef;
         }
 
+        /** A copy for one search running beside others (the settings, not the count). */
+        Ctx copy() {
+            Ctx c = new Ctx(sys, home, target, t, r0, v0, aimAlt);
+            c.vInf = vInf; c.dvRef = dvRef; c.fromParent = fromParent; c.down = down; c.tiltedOrbit = tiltedOrbit;
+            c.tiltedChild = tiltedChild; c.outOverride = outOverride; c.esc = esc;
+            return c;
+        }
+
         Ctx(SolarSystem sys, SolarSystem.Body home, SolarSystem.Body target, double t, D3 r0, D3 v0, double aimAlt) {
             this.sys = sys; this.home = home; this.target = target; this.t = t; this.r0 = r0; this.v0 = v0; this.aimAlt = aimAlt;
+        }
+
+        /** Down: |periapsis round the planet - aim| (m) once out of the moon's SOI; large if it never leaves. */
+        double downOff(double tb, double pro, double nrm, double rad) {
+            evaluations++;
+            SolarSystem.State s = afterNode(tb, pro, nrm, rad);
+            Orbit o = Orbit.of(home.mu, s.relR(), s.relV());
+            if (o.closed() && o.ra < home.soi) return 1e3 * target.radius * (1 + (home.soi - o.ra) / home.soi);
+            double c = (o.p / home.soi - 1) / o.e;
+            double f = Math.acos(Math.max(-1, Math.min(1, c)));
+            double dt = o.timeToTrueAnomaly(f);
+            if (!Double.isFinite(dt)) return 1e3 * target.radius;
+            s = s.coast(dt).rebase(target);
+            Orbit about = Orbit.of(target.mu, s.relR(), s.relV());
+            return Math.abs(about.rp - target.radius - aimAlt);
         }
 
         /** The craft's canonical state just after the node. */
@@ -441,7 +683,14 @@ public final class TransferPlanner {
 
         /** How long to look after the node. */
         double horizon() {
-            if (home.parent == null && !fromParent) return 0.6 * target.orbit.period(); // a correction: this trip only
+            if (home.parent == null && !fromParent) {
+                // a correction: this trip only; but at least a slow (Hohmann) trip from here in or out
+                // to the target's distance (Dec 10: from Pluto in to the Overworld is ~100 h, while 0.6
+                // of the Overworld's year is a few hours)
+                double am = 0.5 * (r0.length() + target.orbit.a());
+                return Math.max(0.6 * target.orbit.period(), 1.2 * Math.PI * Math.sqrt(am * am * am / home.mu));
+            }
+            if (down) return 2 * esc + 0.25 * home.orbit.period() + 600; // only the way out of the moon's SOI matters
             if (target.parent == home) return 3 * Math.PI * Math.sqrt(Math.pow(target.orbit.a(), 3) / home.mu) + 600;
             double a = 0.5 * (home.orbit.a() + target.orbit.a());
             return 1.6 * Math.PI * Math.sqrt(a * a * a / home.parent.mu) + 4 * 3600;

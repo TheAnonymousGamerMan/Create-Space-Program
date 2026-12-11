@@ -36,9 +36,6 @@ public abstract class ClientLevelSkyMixin {
         if (y - ground > 48 || y > self.getMaxBuildHeight() + 16) ci.cancel();
     }
 
-    /** The Nether's daytime sky: a dark ember red (Dec 8: "make the sky black or dark red in the nether instead of blue"). */
-    public static final double NETHER_SKY_R = 0.30, NETHER_SKY_G = 0.055, NETHER_SKY_B = 0.035;
-
     /**
      * The Nether's sky (Dec 8, user: "make the sky black or dark red in the nether instead of
      * blue"): vanilla's Nether biomes carry the default blue sky colour (never shown before, under
@@ -53,7 +50,10 @@ public abstract class ClientLevelSkyMixin {
         if (!self.dimension().equals(net.minecraft.world.level.Level.NETHER)) return;
         net.minecraft.world.phys.Vec3 v = cir.getReturnValue();
         double day = Math.max(0, Math.min(1, v.z)); // vanilla's daylight factor (blue 1.0 times it)
-        cir.setReturnValue(new net.minecraft.world.phys.Vec3(NETHER_SKY_R * day, NETHER_SKY_G * day, NETHER_SKY_B * day));
+        // the daytime colour: a dark ember red (locals: a mixin may not add non-private static fields,
+        // Dec 10: "contains non-private static field NETHER_SKY_R" stopped the game loading)
+        double r = 0.30, g = 0.055, b = 0.035;
+        cir.setReturnValue(new net.minecraft.world.phys.Vec3(r * day, g * day, b * day));
     }
 
     public int getMoonPhase() {

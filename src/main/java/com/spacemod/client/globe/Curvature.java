@@ -19,8 +19,9 @@ import javax.annotation.Nullable;
  * radius R + h (near the camera the angle is measured at the point's own height instead, fading
  * out beyond about 50-100 blocks, so things around you at altitude, like your ship, keep their size). The globe is that same sphere (centre R + camera height straight below), so fully
  * bent terrain lies on the globe's surface. The bend is blended in with the camera's height over
- * curveStartY .. curveEndY (by default the band where the globe fades in): flat on the ground, as
- * vanilla, and exact by the time the globe is fully shown.
+ * curveStartY .. curveEndY (by default the band where the globe fades in), from groundCurve on the
+ * ground (Dec 10: by default the true curve there too, so a small world looks small; it was flat as
+ * vanilla), and exact by the time the globe is fully shown.
  */
 public final class Curvature {
     private Curvature() {}
@@ -67,7 +68,11 @@ public final class Curvature {
             fadeEnd = dr * (1.05f - 0.1f * globe);
         }
         double t = Math.max(0.0, Math.min(1.0, (camY - a) / (b - a)));
-        amount = (float) (t * t * (3 - 2 * t));
+        // on the ground too (Dec 10: "the planet only curves when you go high and has a false
+        // representation of size on a small planet"): at least groundCurve of the true curve
+        double ground;
+        try { ground = GlobeConfig.GROUND_CURVE.get(); } catch (IllegalStateException e) { ground = 0; }
+        amount = (float) Math.max(ground, t * t * (3 - 2 * t));
         radius = (float) p.radius();
         height = (float) (camY - mc.level.getSeaLevel());
     }

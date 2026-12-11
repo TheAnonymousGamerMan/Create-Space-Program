@@ -19,8 +19,8 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * Glowstone in the open Nether (Dec 8, user: "can we add glowstone to the nether"). Vanilla's
  * glowstone only grows down from a netherrack ceiling, and our Nether has none (open sky, Dec 5),
  * so it almost never appeared. Here:
- *  - glowstone spires (this feature): glowing crystal clusters growing up from the ground, 3 to 10
- *    blocks tall, tapering, grown like vanilla's blobs (each new block touches exactly one other)
+ *  - glowstone spires (this feature): glowing crystal clusters growing up from the ground, 2 to 6
+ *    blocks tall (Dec 10: toned down from 3-10, and from 1 in 3 chunks to 1 in 12), tapering, grown like vanilla's blobs (each new block touches exactly one other)
  *    but upwards; not on lava;
  *  - glowstone veins in the rock (a vanilla ore feature, data/spacemod/worldgen), showing in cliffs
  *    and cut ground;
@@ -49,7 +49,7 @@ public final class GlowstoneSpires extends Feature<NoneFeatureConfiguration> {
         BlockPos below = origin.below();
         BlockState ground = level.getBlockState(below);
         if (!ground.getFluidState().isEmpty() || !ground.isFaceSturdy(level, below, Direction.UP)) return false; // not on lava
-        int h = 3 + r.nextInt(8);
+        int h = 2 + r.nextInt(5); // 2-6 tall (Dec 10: was 3-10, "tone down how much glowstone spawns")
         BlockState glow = Blocks.GLOWSTONE.defaultBlockState();
         // the core: a column, sometimes leaning a block
         BlockPos.MutableBlockPos p = origin.mutable();
@@ -60,7 +60,7 @@ public final class GlowstoneSpires extends Feature<NoneFeatureConfiguration> {
             p.move(Direction.UP);
         }
         // the crystals round it: each new block touching exactly one glowstone, narrower higher up
-        int tries = 120 + 40 * h;
+        int tries = 40 + 20 * h;
         for (int i = 0; i < tries; i++) {
             int dy = r.nextInt(h + 1);
             int reach = Math.max(1, (h - dy) / 2 + 1);

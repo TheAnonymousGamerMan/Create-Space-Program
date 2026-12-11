@@ -16,7 +16,7 @@ import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import javax.annotation.Nullable;
 
 /**
- * Makes a Sable ship a spacecraft: orbital gravity, throttle for its Rocket Engines, and
+ * Makes a Sable ship a spacecraft: orbital gravity, throttle for its Thrusters, and
  * reaction-wheel attitude control from a pilot sitting in a seat on the same ship.
  *
  * FACING is the craft's nose ("forward"). Placed normally it is the direction you look (level);

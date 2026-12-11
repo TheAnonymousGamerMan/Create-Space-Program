@@ -25,6 +25,7 @@ public final class GlobeConfig {
     public static final ModConfigSpec.BooleanValue RELIEF;
     public static final ModConfigSpec.IntValue CURVE_START_Y;
     public static final ModConfigSpec.IntValue CURVE_END_Y;
+    public static final ModConfigSpec.DoubleValue GROUND_CURVE;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -57,6 +58,10 @@ public final class GlobeConfig {
                         "blocks, collisions and aiming stay flat).").define("curvature", true);
         CURVE_START_Y = b.comment("The bend starts at this camera Y (flat below, as vanilla) ...").defineInRange("curveStartY", 90, -64, 4000);
         CURVE_END_Y = b.comment("... and is the planet's true curve from this camera Y.").defineInRange("curveEndY", 150, -64, 8000);
+        GROUND_CURVE = b.comment("How much of the planet's true curve shows on the ground, below curveStartY (0 = flat as vanilla,",
+                        "1 = the true curve: on a small world the ground falls away and the horizon is near, as it really is).",
+                        "Things around you hardly move (on the Overworld 0.02 blocks at 5 blocks away), so building and aiming are as usual.")
+                .defineInRange("groundCurve", 1.0, 0.0, 1.0);
         WATER_UNDERLAY = b.comment(
                         "Under the land you have loaded (your render distance around you), draw the globe as plain water",
                         "instead of its map colours, fading out towards the edge, so the globe never shows through real water",

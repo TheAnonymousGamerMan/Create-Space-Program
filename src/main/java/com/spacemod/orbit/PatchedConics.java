@@ -41,12 +41,43 @@ public final class PatchedConics {
 
     /** Samples per prediction (at most), and the longest step between them. */
     private static final int SAMPLES = 600;
-    private static final double MAX_SAMPLE_STEP = 20.0, SOI_STEP = 5.0, SOI_TOL = 0.02;
+    private static final double MAX_SAMPLE_STEP = 20.0, SOI_TOL = 0.02;
+    private static final int GUARD = 20000;
     /**
-     * After leaving for the Sun (or any body above home), how much more to draw: long enough to
-     * reach Mars (a transfer takes 2-5 h; was 25 min before Mars, Nov 30).
+     * After leaving for the Sun (or any body above home), how much more to draw: three quarters of
+     * the orbit there, at most OUTER_MAX (Dec 10: it was 12 h, and a fixed 20 s step with a cap on
+     * steps stopped it after about 13 h, so paths out to the giants, or Pluto -> Overworld's 105 h,
+     * stopped half way across; was 25 min before Mars, Nov 30).
      */
-    private static final double OUTER_SECONDS = 43200.0; // Dec 2: was 20,000 s, shorter than some planned trips
+    public static final double OUTER_MAX = 400 * 3600.0;
+
+    /** Seconds to draw from x (just after leaving for a body above home) round that body. */
+    static double outerSeconds(SolarSystem.State x) {
+        Orbit o = Orbit.of(x.ref().mu, x.relR(), x.relV());
+        return o.closed() ? Math.min(OUTER_MAX, Math.max(3600.0, 0.75 * o.period())) : OUTER_MAX;
+    }
+
+    /**
+     * The next step (s), Dec 10: short near a sphere of influence the path could enter or leave
+     * (never more than 0.4 of the time to reach its edge at the speed between them, so a grazing pass
+     * isn't stepped over), a small turn of the path (5% of r / v) elsewhere, at most cap; at least
+     * 0.5 s. Round the Sun far from any planet that is hours.
+     */
+    static double step(SolarSystem sys, SolarSystem.State s, double cap) {
+        SolarSystem.Body ref = s.ref();
+        D3 rel = s.relR(), vrel = s.relV();
+        double r = rel.length(), v = Math.max(1e-3, vrel.length());
+        double h = Math.min(cap, 0.05 * r / v);
+        if (Double.isFinite(ref.soi)) h = Math.min(h, 0.4 * Math.max(0, ref.soi - r) / v + 0.5);
+        for (SolarSystem.Body b : sys.bodies()) {
+            if (b.parent != ref) continue;
+            D3 d = s.r().sub(b.position(s.t()));
+            double gap = d.length() - b.soi;
+            double vb = Math.max(1e-3, s.v().sub(b.velocity(s.t())).length());
+            h = Math.min(h, 0.4 * Math.max(0, gap) / vb + 0.5);
+        }
+        return Math.max(0.5, h);
+    }
 
     /**
      * horizon: seconds to look ahead; maxPatches: stop after this many legs (3 = e.g. home, Moon,
@@ -56,24 +87,39 @@ public final class PatchedConics {
                                       double horizon, int maxPatches) {
         List<Patch> out = new ArrayList<>();
         SolarSystem.State s = SolarSystem.State.fromRelative(t, home, home.fromLocal(rLocal), home.fromLocal(vLocal));
-        double dt = Math.max(0.5, Math.min(MAX_SAMPLE_STEP, horizon / SAMPLES));
+        double dt = Math.max(0.5, Math.min(MAX_SAMPLE_STEP, horizon / SAMPLES)); // most between points about a planet
         double end = t + horizon;
         final double tNow = t;
-        Leg leg = new Leg(s, home, t, tNow);
+        // once the path has gone up to a body above home (the Sun), later legs are drawn in that body's
+        // frame as the map shows it now (Dec 10: the leg round Saturn after Jupiter -> Sun was held
+        // relative to where Jupiter would be at the encounter, 10 h on, so it floated off the end of
+        // the Sun leg by how far Jupiter moves in that time)
+        SolarSystem.Body frame = null;
+        Leg leg = new Leg(s, home, t, tNow, null, null);
         leg.add(s, home); // where it starts (a periapsis right here isn't one ahead)
         List<SolarSystem.State> sw = new ArrayList<>();
         int guard = 0;
-        while (s.t() < end - 1e-9 && guard++ < SAMPLES * 4) {
+        while (s.t() < end - 1e-9 && guard++ < GUARD) {
             sw.clear();
-            SolarSystem.State n = sys.coast(s, Math.min(dt, end - s.t()), Math.min(dt, SOI_STEP), SOI_TOL, sw);
+            // round the Sun, long steps where nothing is near (the line is smooth at 5% of r / v)
+            double cap = s.ref().parent == null ? 4 * 3600.0 : dt;
+            double h = Math.min(step(sys, s, cap), end - s.t());
+            SolarSystem.State n = sys.coast(s, h, h, SOI_TOL, sw);
             for (SolarSystem.State x : sw) {
                 leg.add(x, home);
                 boolean outward = isAncestor(x.ref(), leg.ref);
                 out.add(leg.finish(x.t(), outward ? End.ESCAPE : End.ENCOUNTER));
                 if (out.size() >= maxPatches) return out;
-                leg = new Leg(x, home, x.t(), tNow);
+                if (isAncestor(x.ref(), home) && (frame == null || isAncestor(x.ref(), frame))) frame = x.ref();
+                leg = new Leg(x, home, x.t(), tNow, frame, leg.ref);
                 leg.add(x, home);
-                if (isAncestor(x.ref(), home)) end = Math.min(end, x.t() + OUTER_SECONDS);
+                if (isAncestor(x.ref(), home)) end = Math.max(end, x.t() + outerSeconds(x));
+                else if (!outward) {
+                    // into another body's sphere: once round it (or 12 h on the way through), not the
+                    // whole long look-ahead round the Sun in small steps
+                    Orbit oo = Orbit.of(x.ref().mu, x.relR(), x.relV());
+                    end = Math.min(end, x.t() + (oo.closed() ? Math.min(43200.0, Math.max(600.0, oo.period())) : 43200.0));
+                }
             }
             if (n.relR().length() < n.ref().radius) {
                 leg.add(n, home);
@@ -103,14 +149,19 @@ public final class PatchedConics {
         D3 lowAt;
         double first = Double.NaN, lastAlt = Double.NaN;
 
-        Leg(SolarSystem.State s, SolarSystem.Body home, double t0, double tNow) {
+        Leg(SolarSystem.State s, SolarSystem.Body home, double t0, double tNow, SolarSystem.Body frame, SolarSystem.Body before) {
             this.ref = s.ref();
             this.t0 = t0;
             boolean above = isAncestor(ref, home);
             double held = above ? tNow : t0; // a body above home: where the map shows it now
-            this.offset = ref.position(held).sub(home.position(held));
+            if (!above && frame != null && ref != frame) {
+                // after going up to frame: this body where it will be relative to frame, with frame where the map shows it now
+                this.offset = ref.position(t0).sub(frame.position(t0)).add(frame.position(tNow)).sub(home.position(tNow));
+            } else this.offset = ref.position(held).sub(home.position(held));
             this.refAt = home.toLocal(offset);
-            this.homeThen = above ? home.toLocal(home.position(t0).sub(ref.position(t0)).add(offset)) : null;
+            // the ghost of home only on leaving home itself (Dec 10: after a flyby of Saturn the leg back
+            // out round the Sun was given a "Jupiter when you leave" ghost too)
+            this.homeThen = above && before == home ? home.toLocal(home.position(t0).sub(ref.position(t0)).add(offset)) : null;
         }
 
         void add(SolarSystem.State s, SolarSystem.Body home) {

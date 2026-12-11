@@ -60,6 +60,20 @@ public class FlightComputerBlockEntity extends BlockEntity implements BlockEntit
         Vector3d err = want.sub(w, new Vector3d());
         double maxStep = FlightConfig.TURN_ACCELERATION.get() * timeStep;
         double len = err.length();
+        // for the gimbals (Dec 10): the turn asked for, as a share of the full turn rate, for as long
+        // as it is asked (steering keys or a hold turning the ship), like KSP's gimbals; with nothing
+        // asked, the small corrections that hold the rotation still (the error, as a share of the
+        // most the wheels give in a tick). The first version used only the error, which falls to
+        // nothing once the ship turns at the rate asked: the bell twitched, then stood straight.
+        double wl = want.length();
+        if (wl > 1e-6 && rate > 0) {
+            double k = Math.min(1.0, wl / rate) / wl;
+            c.turnX = want.x * k; c.turnY = want.y * k; c.turnZ = want.z * k;
+        } else {
+            double share = maxStep > 0 ? Math.min(1.0, len / maxStep) : 0;
+            if (len > 1e-9) { c.turnX = err.x / len * share; c.turnY = err.y / len * share; c.turnZ = err.z / len * share; }
+            else c.turnX = c.turnY = c.turnZ = 0;
+        }
         if (len > maxStep) err.mul(maxStep / len);
         Vector3d impulse = mass.getInertiaTensor().transform(err, new Vector3d());
         handle.applyLinearAndAngularImpulse(new Vector3d(), impulse, true);

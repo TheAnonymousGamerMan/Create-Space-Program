@@ -536,7 +536,15 @@ public final class SpaceBubbles {
         D3 slot = freeSlot(data);
         BubbleData.Bubble b = data.create(slot, anchor);
         D3 dp = slot.sub(here);
-        if (dp.length() > 0.5) move(level, u, dp, new D3(0, 0, 0));
+        if (dp.length() > 0.5) {
+            move(level, u, dp, new D3(0, 0, 0));
+            // its bounds move with it (Dec 10: they were left where it was, so the re-centring in the
+            // same tick saw it hundreds of km off the new slot, flung it out by as much again, out of
+            // the Overworld's sphere of influence, and the next tick adopted it into yet another
+            // bubble, further out each time: 111 bubbles in a minute after logging in in space)
+            u.lo = u.lo.add(dp);
+            u.hi = u.hi.add(dp);
+        }
         event(String.format("adopted %s at %.0f %.0f %.0f into new bubble %d around %s using %s", describe(u), centre.x(), centre.y(), centre.z(), b.id, state.ref().name, how));
         return b;
     }

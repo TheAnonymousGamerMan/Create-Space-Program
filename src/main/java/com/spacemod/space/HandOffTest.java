@@ -228,11 +228,11 @@ public final class HandOffTest {
         return 1;
     }
 
-    /** Test rocket: engine, 3 x 3 deck, flight computer, and up to 8 seats on the deck. */
+    /** Test rocket: an iron Thruster (Top at base, Base below), 3 x 3 deck, flight computer, and up to 8 seats on the deck. */
     private static ServerSubLevel build(ServerLevel level, BlockPos base, int seatCount) {
         List<BlockPos> blocks = new ArrayList<>();
-        set(level, blocks, base, com.spacemod.content.SpaceBlocks.ROCKET_ENGINE.get().defaultBlockState()
-                .setValue(com.spacemod.content.RocketEngineBlock.FACING, Direction.DOWN));
+        set(level, blocks, base.below(), com.spacemod.content.SpaceBlocks.THRUSTER_BASE.get().defaultBlockState());
+        set(level, blocks, base, com.spacemod.content.SpaceBlocks.THRUSTER_TOP.get().defaultBlockState());
         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) set(level, blocks, base.offset(dx, 1, dz), Blocks.IRON_BLOCK.defaultBlockState());
         set(level, blocks, base.relative(Direction.NORTH).above(2), com.spacemod.content.SpaceBlocks.FLIGHT_COMPUTER.get().defaultBlockState()
                 .setValue(com.spacemod.content.FlightComputerBlock.FACING, Direction.UP)
@@ -240,7 +240,7 @@ public final class HandOffTest {
         Block seat = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("create", "white_seat"));
         int[][] spots = {{0, 0}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}, {-1, 0}, {1, 0}, {0, 1}}; // (0,-1) is the computer
         if (seat != Blocks.AIR) for (int i = 0; i < Math.min(seatCount, spots.length); i++) set(level, blocks, base.offset(spots[i][0], 2, spots[i][1]), seat.defaultBlockState());
-        BlockPos min = base.offset(-1, 0, -1), max = base.offset(1, 2, 1);
+        BlockPos min = base.offset(-1, -1, -1), max = base.offset(1, 2, 1);
         return dev.ryanhcode.sable.api.SubLevelAssemblyHelper.assembleBlocks(level, base.above(), blocks,
                 new dev.ryanhcode.sable.companion.math.BoundingBox3i(min.getX(), min.getY(), min.getZ(), max.getX(), max.getY(), max.getZ()));
     }

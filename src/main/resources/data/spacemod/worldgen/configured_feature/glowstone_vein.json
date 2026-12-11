@@ -2,9 +2,17 @@
   "type": "minecraft:ore",
   "config": {
     "targets": [
-      {"target": {"predicate_type": "minecraft:tag_match", "tag": "minecraft:base_stone_nether"}, "state": {"Name": "minecraft:glowstone"}}
+      {
+        "target": {
+          "predicate_type": "minecraft:tag_match",
+          "tag": "minecraft:base_stone_nether"
+        },
+        "state": {
+          "Name": "minecraft:glowstone"
+        }
+      }
     ],
-    "size": 10,
+    "size": 8,
     "discard_chance_on_air_exposure": 0.0
   }
 }

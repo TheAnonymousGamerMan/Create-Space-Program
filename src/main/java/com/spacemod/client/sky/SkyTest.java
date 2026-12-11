@@ -69,6 +69,54 @@ public final class SkyTest {
             lines.add(String.format("Nether sky colour now: %.2f %.2f %.2f", c.x, c.y, c.z));
             if (c.z > c.x + 1e-6 || c.y > c.x + 1e-6) problems.add(String.format("the Nether's sky isn't red or black (%.2f %.2f %.2f)", c.x, c.y, c.z));
         }
+        // a moon partly behind a giant (Dec 10): the giant's near side goes into the depth buffer
+        // first (GlobeRenderer.drawDepthCap); its points must lie on the giant and end at its limb
+        {
+            double[] d = {0.36, 0.48, 0.8};
+            double dist = 50, r = 20;
+            double[][] ac = com.spacemod.client.globe.GlobeRenderer.across(d);
+            double limb = com.spacemod.client.globe.GlobeRenderer.limbAngle(dist, r), worst = 0, tangent = 0;
+            for (int i = 0; i <= 8; i++) for (int j = 0; j < 16; j++) {
+                double[] p = com.spacemod.client.globe.GlobeRenderer.capPoint(d, ac, dist, r, limb * i / 8, 2 * Math.PI * j / 16);
+                double[] q = {p[0] - d[0] * dist, p[1] - d[1] * dist, p[2] - d[2] * dist};
+                worst = Math.max(worst, Math.abs(Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]) - r));
+                if (i == 8) tangent = Math.max(tangent, Math.abs((p[0] * q[0] + p[1] * q[1] + p[2] * q[2]) / (r * Math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]))));
+            }
+            double[] near = com.spacemod.client.globe.GlobeRenderer.capPoint(d, ac, dist, r, 0, 0);
+            double nearD = Math.sqrt(near[0] * near[0] + near[1] * near[1] + near[2] * near[2]);
+            lines.add(String.format("Giant in front of a moon: cap off the sphere by %.1e, limb off tangent by %.1e, nearest point %.3f (want %.3f); now: %s",
+                    worst, tangent, nearD, dist - r, com.spacemod.client.globe.GlobeRenderer.lastOcclusion));
+            if (worst > 1e-9 * r || tangent > 1e-9 || Math.abs(nearD - (dist - r)) > 1e-9 * dist) problems.add("the giant's depth cap is off its sphere or limb");
+        }
+        // every body in the sky (Dec 10: Mars, the Nether, Pluto and the giants' moons were missing):
+        // the look rules, then how many this frame drew
+        {
+            com.spacemod.orbit.D3 sun = new com.spacemod.orbit.D3(1, 0, 0);
+            double minR = LocalSkyRenderer.MIN_PX * LocalSkyRenderer.pixelAngle;
+            LocalSkyRenderer.Look full = LocalSkyRenderer.look(new com.spacemod.orbit.D3(-1000, 0, 0), 1, sun, minR); // Sun behind the camera
+            LocalSkyRenderer.Look fresh = LocalSkyRenderer.look(new com.spacemod.orbit.D3(1000, 0, 0), 1, sun, minR); // Sun behind the body
+            LocalSkyRenderer.Look tiny = LocalSkyRenderer.look(new com.spacemod.orbit.D3(0, 0, 1e6), 1, sun, minR);
+            LocalSkyRenderer.Look big = LocalSkyRenderer.look(new com.spacemod.orbit.D3(0, 0, 50), 1, sun, minR);
+            if (Math.abs(full.lit() - 1) > 1e-9 || Math.abs(fresh.lit()) > 1e-9) problems.add("a body's phase is wrong");
+            if (!tiny.scaledUp() || Math.abs(tiny.drawn() - minR) > 1e-12) problems.add("a tiny body isn't drawn " + LocalSkyRenderer.MIN_PX + " pixels wide");
+            if (big.scaledUp() || Math.abs(big.drawn() - big.alpha()) > 1e-12) problems.add("a near body isn't drawn at its true size");
+            int n = LocalSkyRenderer.lastBodies;
+            var sys = com.spacemod.orbit.Celestial.system();
+            lines.add(String.format("Other bodies drawn last frame: %d (of %d besides the Sun, home, the paired body and the giants), each with its map, at least %.1f px across (%.3f deg at this zoom)",
+                    n, sys.bodies().size() - 7, 2 * LocalSkyRenderer.MIN_PX, 2 * Math.toDegrees(minR)));
+            if (here.location().equals(com.spacemod.SpaceMod.id("space")) && n == 0) problems.add("in space, but no planets or moons besides the giants were drawn");
+        }
+        // the ground's curve (Dec 10): at least groundCurve of the true curve on a round planet
+        if (com.spacemod.planet.Planets.round(here) != null) {
+            double want;
+            try { want = com.spacemod.client.globe.GlobeConfig.CURVATURE.get() ? com.spacemod.client.globe.GlobeConfig.GROUND_CURVE.get() : 0; }
+            catch (IllegalStateException e) { want = 0; }
+            float amt = com.spacemod.client.globe.Curvature.amount, R = com.spacemod.client.globe.Curvature.radius;
+            double[] at64 = com.spacemod.client.globe.Curvature.bend(64, 0, 0);
+            lines.add(String.format("Ground curve: %.2f of the true curve (radius %.0f): the ground 64 blocks away is drawn %.1f blocks lower, horizon from 3 blocks up %.0f blocks",
+                    amt, R, -at64[1], Math.sqrt(2 * R * 3)));
+            if (amt + 1e-6 < want) problems.add(String.format("the ground curve is %.2f, the setting asks for %.2f", amt, want));
+        }
         say("Sky test:");
         for (String l : lines) say("  " + l);
         String end = problems.isEmpty() ? "Sky test PASSED" : "Sky test found problems: " + String.join("; ", problems);

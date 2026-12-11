@@ -598,11 +598,12 @@ public final class Flight {
         int engines = 0;
         double ax = 0, ay = 0, az = 0;
         for (BlockEntitySubLevelActor a : ship.getPlot().getBlockEntityActors()) {
-            // Rocket Engines and complete Thrusters (Dec 2), each by its share of thrust
+            // complete Thrusters (Dec 2), each by its share of thrust
             if (a instanceof com.spacemod.content.Engine e && e.ready()) {
                 engines++;
                 net.minecraft.core.Direction n = e.nozzle();
-                double k = e.thrustFactor();
+                // each by its own strength here (Thruster tiers, Dec 10: better ones keep more in vacuum)
+                double k = e.thrustFactor() * thrustScale(ship.getLevel(), ship.logicalPose().position().y(), e.spaceFactor());
                 ax -= n.getStepX() * k;
                 ay -= n.getStepY() * k;
                 az -= n.getStepZ() * k;
@@ -614,7 +615,7 @@ public final class Flight {
         var mt = ship.getMassTracker();
         c.mass = mt == null || mt.isInvalid() ? Double.NaN : mt.getMass();
         // net thrust (engines pointing different ways partly cancel)
-        double thrust = axis.length() * FlightConfig.ENGINE_THRUST.get() * thrustScale(ship.getLevel(), ship.logicalPose().position().y());
+        double thrust = axis.length() * FlightConfig.ENGINE_THRUST.get(); // each engine's strength here is in the axis already
         c.maxAccel = c.mass > 0 ? thrust / c.mass : 0.0;
 
         // applied delta-v: this tick's velocity change beyond a free coast from the previous tick
@@ -682,7 +683,15 @@ public final class Flight {
      * blended over the atmosphere's top 100 m (the same band where attitude starts holding to the stars).
      */
     public static double thrustScale(Level level, double y) {
-        double space = FlightConfig.SPACE_THRUST_SCALE.get();
+        return thrustScale(level, y, 1.0);
+    }
+
+    /**
+     * As thrustScale, for an engine spaceFactor times better than usual in vacuum (a Thruster's tier,
+     * Dec 10): its strength there is spaceThrustScale x spaceFactor (never above its strength in air).
+     */
+    public static double thrustScale(Level level, double y, double spaceFactor) {
+        double space = Math.min(1.0, FlightConfig.SPACE_THRUST_SCALE.get() * spaceFactor);
         if (com.spacemod.space.SpaceBubbles.isSpace(level)) return space;
         double blend = Math.max(0.0, Math.min(1.0, (y - (atmosphereTop(level) - 100.0)) / 100.0));
         return 1.0 + (space - 1.0) * blend;

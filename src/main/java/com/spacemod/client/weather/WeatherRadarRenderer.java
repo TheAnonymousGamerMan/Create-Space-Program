@@ -21,23 +21,32 @@ public final class WeatherRadarRenderer implements BlockEntityRenderer<WeatherRa
         event.register(DISH);
     }
 
-    /** The dish's angle in degrees (same for the block and the scope's sweep). */
+    /**
+     * The dish's angle in degrees (same for the block and the scope's sweep). Timed by Create's
+     * animation clock (Dec 11): the level's game time stands still in Ponder, so the dish didn't turn there.
+     */
     public static float angle(Level level, float speed, float partialTick) {
-        double t = (level.getGameTime() % 1_200_000L) + partialTick;
+        double t = net.createmod.catnip.animation.AnimationTickHolder.getRenderTime(level) % 1_200_000.0;
         return (float) ((t * speed * 0.3) % 360.0);
     }
+
+    /**
+     * The dish as a Flywheel partial model, drawn through Create's cached buffers like its own turning
+     * parts (Dec 11): drawn face by face with the vanilla model renderer, parts of the dish went missing
+     * in game (half faces, thin slivers) though the model itself is whole; Create's buffers also shade
+     * faces by side. Made when this class loads (client start, before models are baked).
+     */
+    public static final dev.engine_room.flywheel.lib.model.baked.PartialModel DISH_PARTIAL =
+            dev.engine_room.flywheel.lib.model.baked.PartialModel.of(SpaceMod.id("block/weather_radar_dish"));
 
     @Override
     public void render(WeatherRadarBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         Level level = be.getLevel();
         if (level == null) return;
-        BakedModel model = Minecraft.getInstance().getModelManager().getModel(DISH);
-        pose.pushPose();
-        pose.translate(0.5, 0, 0.5);
-        pose.mulPose(Axis.YP.rotationDegrees(-angle(level, be.getSpeed(), partialTick)));
-        pose.translate(-0.5, 0, -0.5);
-        Minecraft.getInstance().getBlockRenderer().getModelRenderer().renderModel(pose.last(), buffers.getBuffer(RenderType.cutout()),
-                be.getBlockState(), model, 1f, 1f, 1f, light, overlay);
-        pose.popPose();
+        float radians = (float) Math.toRadians(-angle(level, be.getSpeed(), partialTick));
+        net.createmod.catnip.render.CachedBuffers.partial(DISH_PARTIAL, be.getBlockState())
+                .light(light)
+                .rotateCentered(radians, net.minecraft.core.Direction.UP)
+                .renderInto(pose, buffers.getBuffer(RenderType.cutoutMipped()));
     }
 }

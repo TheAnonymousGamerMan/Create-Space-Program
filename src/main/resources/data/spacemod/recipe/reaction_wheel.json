@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " H ",
+    "SLS",
+    " A "
+  ],
+  "key": {
+    "S": {
+      "item": "create:iron_sheet"
+    },
+    "L": {
+      "item": "create:large_cogwheel"
+    },
+    "A": {
+      "item": "create:andesite_casing"
+    },
+    "H": {
+      "item": "create:shaft"
+    }
+  },
+  "result": {
+    "id": "spacemod:reaction_wheel",
+    "count": 1
+  }
+}

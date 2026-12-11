@@ -154,7 +154,7 @@ public final class SpaceCommand {
     private static Dock dock;
 
     /**
-     * All in one: your ship into a circular 500 m orbit (new bubble), a fresh test rocket built in
+     * All in one: your ship into a circular 500 m orbit (or 100 m above the up hand-off, if that is higher: 700 m at the Overworld) in a new bubble, a fresh test rocket built in
      * space and sent at it on the aimed approach, then the gap and relative speed between the two
      * logged every second until contact plus 20 s (or the meeting time plus 30 s without contact).
      */
@@ -166,9 +166,12 @@ public final class SpaceCommand {
         if (shipA == null) { src.sendFailure(Component.literal("Sit in (or stand on) the ship that should be the target first.")); return 0; }
         SolarSystem.Body body = Celestial.system().overworld;
         double t = com.spacemod.flight.Flight.time(space, 0);
-        double r = body.radius + DOCK_ALTITUDE, v = Math.sqrt(body.mu / r);
+        // above the down hand-off (Dec 11: the Overworld's moved to 560 m, so a 500 m test orbit handed
+        // both ships straight back to the planet and the test never saw them in space)
+        double alt = Math.max(DOCK_ALTITUDE, HandOff.hUp(body) + 100);
+        double r = body.radius + alt, v = Math.sqrt(body.mu / r);
         SolarSystem.State circ = SolarSystem.State.fromRelative(t, body, body.fromLocal(new D3(r, 0, 0)), body.fromLocal(new D3(0, 0, v)));
-        BubbleData.Bubble ba = placeShip(src, space, shipA, circ, String.format("docking test target: circular orbit %.0f m above %s", DOCK_ALTITUDE, body.name));
+        BubbleData.Bubble ba = placeShip(src, space, shipA, circ, String.format("docking test target: circular orbit %.0f m above %s", alt, body.name));
         if (ba == null) return 0;
         Approach ap = approachState(space, ba, dist, speed, direction);
         ServerSubLevel shipB;
@@ -205,7 +208,7 @@ public final class SpaceCommand {
                 new double[]{Double.MAX_VALUE}, new long[]{-1}, new double[]{0}, new Vector3d(Double.NaN, 0, 0), new int[]{0});
         src.sendSystemMessage(Component.literal(String.format(
                 "Docking test: your ship is the target (bubble %d, %.0f m orbit). A test rocket starts %.0f m %s, meeting you in about %.0f s. Gap and relative speed go to the log every second.",
-                ba.id, DOCK_ALTITUDE, dist, direction, ap.seconds())));
+                ba.id, alt, dist, direction, ap.seconds())));
         SpaceMod.LOGGER.info("[docking test] start: target {} in bubble {}, chaser {} {}", shipA.getUniqueId().toString().substring(0, 8), ba.id,
                 shipB.getUniqueId().toString().substring(0, 8), ap.what());
         // every body in the space physics scene with its engine id (two bodies sharing an id would

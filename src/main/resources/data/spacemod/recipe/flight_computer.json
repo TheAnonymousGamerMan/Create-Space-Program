@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "TCT",
+    "RWR",
+    " S "
+  ],
+  "key": {
+    "T": {
+      "item": "minecraft:repeater"
+    },
+    "C": {
+      "item": "minecraft:compass"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "S": {
+      "item": "create:iron_sheet"
+    },
+    "W": {
+      "item": "spacemod:reaction_wheel"
+    }
+  },
+  "result": {
+    "id": "spacemod:flight_computer",
+    "count": 1
+  }
+}

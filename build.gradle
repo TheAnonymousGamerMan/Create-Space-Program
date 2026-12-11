@@ -27,6 +27,12 @@ sourceSets.main.resources {
 }
 
 repositories {
+    // Curios (Dec 11: the space suit, EVA jetpack and gravity boots go in its slots)
+    maven {
+        name = "Curios"
+        url = "https://maven.theillusivec4.top/"
+        content { includeGroup("top.theillusivec4.curios") }
+    }
     // Create, Ponder
     maven { url = "https://maven.createmod.net" }
     // Flywheel
@@ -168,6 +174,10 @@ dependencies {
     // Sable's maths/API library (Pose3d etc.): bundled inside the Sable jar at runtime, but the
     // Modrinth jar doesn't publish it as a dependency, so it is needed to compile against.
     compileOnly("dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:${sable_companion_version}")
+
+    // ---- Curios (Dec 11): extra slots for the space suit (body), EVA jetpack (back), gravity boots (feet) ----
+    runtimeOnly("top.theillusivec4.curios:curios-neoforge:9.6.1+1.21.1")
+    compileOnly("top.theillusivec4.curios:curios-neoforge:9.6.1+1.21.1:api")
 
     // ---- Create Aeronautics ----
     implementation("maven.modrinth:create-aeronautics:${aeronautics_modrinth_id}")

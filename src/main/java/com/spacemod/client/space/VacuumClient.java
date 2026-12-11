@@ -15,6 +15,7 @@ import net.neoforged.neoforge.common.NeoForge;
  *    motion ourselves as well doubled it, the "jerk" of Nov 27);
  *  - EVA thrust: while floating in vacuum, jump pushes up and sneak pushes down (2 m/s^2), so a
  *    player who drifted off a ship can get back (W/A/S/D already push sideways in the air).
+ *    Dec 11: only while wearing an EVA Jetpack (SpaceGear); without one, you drift.
  * Once a second while floating, logs the client's own velocity (to compare with the server's).
  */
 public final class VacuumClient {
@@ -78,7 +79,7 @@ public final class VacuumClient {
      */
     private static Vec3 lastPos;
 
-    private static void limitThrust(LocalPlayer p, double up) {
+    private static void limitThrust(LocalPlayer p, double up, double maxAccel) {
         Vec3 v = p.getDeltaMovement();
         boolean jumped = lastPos != null && p.position().distanceTo(lastPos) > 50;
         lastPos = p.position();
@@ -95,7 +96,7 @@ public final class VacuumClient {
             return;
         }
         Vec3 keys = change.add(0, up * THRUST, 0);
-        if (keys.length() > MAX_ACCEL) keys = keys.scale(MAX_ACCEL / keys.length());
+        if (keys.length() > maxAccel) keys = maxAccel <= 0 ? Vec3.ZERO : keys.scale(maxAccel / keys.length());
         p.setDeltaMovement(lastSet.add(gravity).add(keys));
     }
 
@@ -109,9 +110,12 @@ public final class VacuumClient {
             if (p.isPassenger() || p.onGround() || !OrbitalGravity.vacuum(p.level(), p.getY()) || p.getAbilities().flying) return;
             if (wasGrounded) { airborneSince = mc.level.getGameTime(); wasGrounded = false; lastSet = null; }
             boolean settled = mc.level.getGameTime() - airborneSince > 10; // sneak/jump held while stepping off don't count
-            double up = settled ? (p.input.jumping ? 1 : 0) - (p.input.shiftKeyDown ? 1 : 0) : 0;
-            limitThrust(p, up);
-            brake(p, up != 0 || p.input.forwardImpulse != 0 || p.input.leftImpulse != 0);
+            // the EVA Jetpack (Dec 11): only with it do your keys move you while floating free; without
+            // it you drift (no thrust, no air control, no slowing near a ship)
+            boolean jet = com.spacemod.content.SpaceGear.wearingJetpack(p);
+            double up = jet && settled ? (p.input.jumping ? 1 : 0) - (p.input.shiftKeyDown ? 1 : 0) : 0;
+            limitThrust(p, up, jet ? MAX_ACCEL : 0);
+            if (jet) brake(p, up != 0 || p.input.forwardImpulse != 0 || p.input.leftImpulse != 0);
             lastSet = p.getDeltaMovement();
             long now = mc.level.getGameTime();
             if (now - lastLog >= 20) {

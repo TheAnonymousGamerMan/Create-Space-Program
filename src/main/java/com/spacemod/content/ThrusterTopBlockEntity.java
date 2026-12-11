@@ -36,6 +36,29 @@ public class ThrusterTopBlockEntity extends BlockEntity implements BlockEntitySu
         super(SpaceBlocks.THRUSTER_TOP_BE.get(), pos, state);
     }
 
+    /** Diagnostics (Dec 11): the lever (point - centre of mass) and tilt (radians) of the last physics tick. */
+    public double[] debugLever() { return dbgLever; }
+    public double[] debugTilt() { return tilt; }
+
+    @Override
+    public double[] push() {
+        // where the push really goes (Dec 11): leaning with the gimbal, so the Flight Computer points
+        // that at the node rather than the bell's rest axis (the lean that keeps the push through the
+        // centre of mass left the auto burn 0.043 m/s off sideways)
+        // only the steady lean, averaged over about a second of firing: the quick swings that steer
+        // would otherwise feed back (leaning to turn moves the push away from where it should point)
+        return Gimbal.direction(new double[]{0, 1, 0}, steady);
+    }
+
+    /** The tilt averaged over about a second while firing (back to none when not), for push(). */
+    private volatile double[] steady = new double[3];
+
+    @Override
+    public double fuelUse() {
+        ThrusterTier t = tier();
+        return t == null ? 1.0 : t.fuel;
+    }
+
     @Override
     public Direction nozzle() {
         return Direction.DOWN;
@@ -87,8 +110,13 @@ public class ThrusterTopBlockEntity extends BlockEntity implements BlockEntitySu
             }
         }
         tilt = Gimbal.step(tilt, want, timeStep);
+        {
+            double k = Math.min(1.0, timeStep / 1.0);
+            double[] goal = c.throttle > 0 ? tilt : new double[3];
+            steady = new double[]{steady[0] + (goal[0] - steady[0]) * k, steady[1] + (goal[1] - steady[1]) * k, steady[2] + (goal[2] - steady[2]) * k};
+        }
         dbgWant = want;
-        if (c.throttle <= 0) return;
+        if (c.throttle <= 0 || !c.hasFuel) return; // no Rocket Fuel left: no push (Dec 11)
         // the tier (Dec 10): its push, and how well it does in vacuum
         double scale = Flight.thrustScale(subLevel.getLevel(), subLevel.logicalPose().position().y(), spaceFactor());
         double f = FlightConfig.ENGINE_THRUST.get() * thrustFactor() * scale * c.throttle * timeStep;
@@ -97,6 +125,7 @@ public class ThrusterTopBlockEntity extends BlockEntity implements BlockEntitySu
         handle.applyImpulseAtPoint(at, new Vector3d(d[0] * f, d[1] * f, d[2] * f));
         c.thrustThisTick = true;
         c.impulseThisTick += f;
+        c.fuelThisTick += com.spacemod.flight.Fuel.burn(f, fuelUse()); // taken from the tanks on the server tick
     }
 
     @Override
@@ -118,7 +147,7 @@ public class ThrusterTopBlockEntity extends BlockEntity implements BlockEntitySu
                     String.format("%.2f", Math.toDegrees(Math.sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]))),
                     String.format("%.2f", Math.toDegrees(Math.sqrt(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]))));
         }
-        if (c == null || c.throttle <= 0 || !(level instanceof ServerLevel server) || !ready()) return;
+        if (c == null || c.throttle <= 0 || !c.hasFuel || !(level instanceof ServerLevel server) || !ready()) return; // no flame once the fuel is out (Dec 11)
         // out of the bell's mouth, which leans the other way to the push
         double[] d = Gimbal.direction(new double[]{0, 1, 0}, tilt);
         double x = worldPosition.getX() + 0.5 - 1.3 * d[0], y = worldPosition.getY() - 1.3 * d[1], z = worldPosition.getZ() + 0.5 - 1.3 * d[2];

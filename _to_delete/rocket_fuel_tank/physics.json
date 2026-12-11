@@ -1,0 +1,32 @@
+{
+  "selector": "spacemod:rocket_fuel_tank",
+  "properties": {
+    "sable:mass": 1.0
+  },
+  "overrides": {
+    "fill=1": {
+      "sable:mass": 1.5
+    },
+    "fill=2": {
+      "sable:mass": 2.0
+    },
+    "fill=3": {
+      "sable:mass": 2.5
+    },
+    "fill=4": {
+      "sable:mass": 3.0
+    },
+    "fill=5": {
+      "sable:mass": 3.5
+    },
+    "fill=6": {
+      "sable:mass": 4.0
+    },
+    "fill=7": {
+      "sable:mass": 4.5
+    },
+    "fill=8": {
+      "sable:mass": 5.0
+    }
+  }
+}

@@ -297,6 +297,8 @@ public final class FlightHud {
                 small(g, font, start > 0 ? "Start in " + FlightClient.time(start) : "BURN NOW", mx, my + 20, start > 0 ? 0xFFD0D0D0 : 0xFFFFD060, 0.75F);
             }
             small(g, font, String.format("Δv %.1f m/s", left2), mx, my + 32, 0xFF80B0FF, 0.85F);
+            if (t.fuelNeeded() && t.deltaV() < left2) // not enough fuel for the burn (Dec 11)
+                small(g, font, String.format("only %.0f m/s of fuel", t.deltaV()), mx, my + 50, 0xFFFF5555, 0.65F);
             double total = t.nodeActive() ? Math.sqrt(t.nodePro() * t.nodePro() + t.nodeNrm() * t.nodeNrm() + t.nodeRad() * t.nodeRad()) : 0;
             int bw = 80;
             g.fill(mx, my + 43, mx + bw, my + 47, 0xFF202428);
@@ -307,6 +309,19 @@ public final class FlightHud {
             small(g, font, orb.closed() ? String.format("Ap %,.0f m", orb.ra - t.radius()) : "Ap escape", mx, my, 0xFFFFFFFF, 0.75F);
             small(g, font, String.format("Pe %,.0f m", orb.rp - t.radius()), mx, my + 10, orb.rp < t.radius() ? 0xFFFF5555 : 0xFFFFFFFF, 0.75F);
             if (orb.closed()) small(g, font, "in " + FlightClient.time(orb.timeToApoapsis()) + " / " + FlightClient.time(orb.timeToPeriapsis()), mx, my + 20, 0xFFB0B0B0, 0.65F);
+        }
+        // fuel (Dec 11, Rocket Fuel): a bar and the delta-v left in the right column, under the orbit /
+        // maneuver lines (first drawn left of the throttle, where it ran into the HOLD buttons)
+        if (t.fuelNeeded()) {
+            int fy = Math.max(my + 62, cy + r - 26), bw = 80;
+            double frac = t.fuelCapacity() > 0 ? Math.max(0, Math.min(1, t.fuel() / t.fuelCapacity())) : 0;
+            int fc = frac > 0.25 ? 0xFFE0B040 : frac > 0.1 ? 0xFFFF9030 : 0xFFFF5555;
+            small(g, font, "FUEL", mx, fy - 10, 0xFFB0B0B0, 0.65F);
+            g.fill(mx - 1, fy - 1, mx + bw + 1, fy + 5, 0xFF202428);
+            g.fill(mx, fy, mx + (int) Math.round(bw * frac), fy + 4, fc);
+            for (int k = 1; k < 4; k++) g.fill(mx + bw * k / 4, fy, mx + bw * k / 4 + 1, fy + 4, 0x60000000);
+            String dv = t.fuelCapacity() <= 0 ? "no tank" : t.fuel() <= 0 ? "EMPTY" : String.format("Δv %.0f m/s  ·  %,.0f mB", t.deltaV(), t.fuel());
+            small(g, font, dv, mx, fy + 7, t.fuel() <= 0 ? 0xFFFF5555 : 0xFFE0C060, 0.65F);
         }
         small(g, font, "Z full · X cut · R/F", right - 62, bottom - 8, 0xFF707070, 0.6F);
     }

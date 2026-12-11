@@ -121,7 +121,7 @@ public final class ThrusterTest {
                     a.engines, a.thrustLocal == null ? "none" : a.thrustLocal, a.mass, a.maxAccel, want));
             say(r, String.format("  Thruster Top alone: %d engine(s), thrust axis %s", b.engines, b.thrustLocal == null ? "none" : b.thrustLocal));
             if (a.engines != 1) r.problems.add("the Thruster counts as " + a.engines + " engines, not 1");
-            if (a.thrustLocal == null || a.thrustLocal.y() < 0.999) r.problems.add("the Thruster doesn't push straight up (axis " + a.thrustLocal + ")");
+            if (a.thrustLocal == null || a.thrustLocal.y() < Math.cos(Math.toRadians(8))) r.problems.add("the Thruster doesn't push straight up (axis " + a.thrustLocal + ")");
             if (!(Math.abs(a.maxAccel - want) <= 0.01 * want)) r.problems.add(String.format("its top acceleration is %.2f m/s^2, not %.2f", a.maxAccel, want));
             if (b.engines != 0 || b.thrustLocal != null) r.problems.add("a Thruster Top without its base counts as an engine");
             // the gimbal (Dec 10, its maths): an engine 3 blocks below the centre of mass, asked to pitch,
@@ -179,6 +179,7 @@ public final class ThrusterTest {
                 c.pendingTurn = D3.ZERO;
                 c.lastOmega = D3.ZERO;
                 c.throttle = 1.0;
+                c.freeFuel = true; // this measures the push, not fuel (test fuel does that)
             }
         } else if (r.tick == REGISTER + SETTLE) {
             r.pairStart = a.latest;

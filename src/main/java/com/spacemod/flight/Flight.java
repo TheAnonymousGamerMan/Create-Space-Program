@@ -476,9 +476,11 @@ public final class Flight {
             keepNodeInPlace(pf.mu, com.spacemod.orbit.Celestial.bodyOf(level.dimension()).name, c);
             guidance(pf.mu, FlightStep.frameBasisAt(pf, home, pos.x(), pos.z(), t), ship, c, t, thrusted);
             autoBurn(ship, c, t);
+            autoLog(ship, c, t);
 
             if (thrusted) c.quietTicks = 0; else c.quietTicks++;
             c.thrustThisTick = false;
+            Fuel.tick(level, ship, c); // burn what the engines used from the tanks (Dec 11)
             c.impulseThisTick = 0;
             c.teleportedThisTick = false;
             if (now - c.lastInputTick > 10) {
@@ -595,21 +597,26 @@ public final class Flight {
      * the planet frame's basis on a round planet, the reference body's axes in space.
      */
     private static void guidance(double mu, D3[] m, ServerSubLevel ship, Craft c, double t, boolean thrusted) {
-        int engines = 0;
-        double ax = 0, ay = 0, az = 0;
+        int engines = 0, wheels = 0;
+        double ax = 0, ay = 0, az = 0, fuelW = 0, fuelUseW = 0;
         for (BlockEntitySubLevelActor a : ship.getPlot().getBlockEntityActors()) {
             // complete Thrusters (Dec 2), each by its share of thrust
+            if (a instanceof com.spacemod.content.ReactionWheelBlockEntity) wheels++;
             if (a instanceof com.spacemod.content.Engine e && e.ready()) {
                 engines++;
-                net.minecraft.core.Direction n = e.nozzle();
+                double[] p = e.push(); // leaning with a gimbal (Dec 11)
                 // each by its own strength here (Thruster tiers, Dec 10: better ones keep more in vacuum)
                 double k = e.thrustFactor() * thrustScale(ship.getLevel(), ship.logicalPose().position().y(), e.spaceFactor());
-                ax -= n.getStepX() * k;
-                ay -= n.getStepY() * k;
-                az -= n.getStepZ() * k;
+                ax += p[0] * k;
+                ay += p[1] * k;
+                az += p[2] * k;
+                fuelW += k;
+                fuelUseW += k * e.fuelUse();
             }
         }
         c.engines = engines;
+        c.wheels = wheels;
+        c.fuelFactor = fuelW > 0 ? fuelUseW / fuelW : 1.0; // thrust-weighted fuel use, for the delta-v left (Dec 11)
         D3 axis = new D3(ax, ay, az);
         c.thrustLocal = axis.length() > 1e-9 ? axis.normalize() : null;
         var mt = ship.getMassTracker();
@@ -617,6 +624,7 @@ public final class Flight {
         // net thrust (engines pointing different ways partly cancel)
         double thrust = axis.length() * FlightConfig.ENGINE_THRUST.get(); // each engine's strength here is in the axis already
         c.maxAccel = c.mass > 0 ? thrust / c.mass : 0.0;
+        if (!c.hasFuel) c.maxAccel = 0.0; // out of Rocket Fuel: the engines can't fire (Dec 11)
 
         // applied delta-v: this tick's velocity change beyond a free coast from the previous tick
         if (c.nodeActive && thrusted && c.guidePrev != null && Math.abs(t - c.guidePrevTime - 0.05) < 1e-6) {
@@ -704,8 +712,22 @@ public final class Flight {
         if (c.hold == Craft.Hold.MANEUVER) {
             if (!c.nodeActive) return null;
             D3 rem = c.nodeDv.sub(c.nodeApplied);
-            // nearly done: keep pointing where the burn was going rather than chasing noise
-            if (rem.length() < 0.05) rem = c.nodeDv;
+            // nearly done: keep pointing where the burn was going rather than chasing noise (by hand);
+            // the auto burn chases what is left down to its 0.02 finish, trimming the sideways part (Dec 11)
+            if (rem.length() < (c.autoBurn ? 0.02 : 0.05)) rem = c.nodeDv;
+            else if (c.autoBurn && c.nodeDv.length() > 1e-6) {
+                // auto burn (Dec 11): while plenty is left along the node, aim past the sideways part
+                // (count it twice) so it is cancelled early, while that takes only a small lean; near the
+                // end that would take a big turn (it ended 0.032 m/s off with 0.05 sideways left)
+                D3 n = c.nodeDv.normalize();
+                double al = rem.dot(n);
+                D3 side = rem.sub(n.scale(al));
+                double sl = side.length();
+                if (al > 0 && sl > 1e-9) {
+                    double g = Math.max(0.0, Math.min(1.0, (al / sl - 5.0) / 5.0)); // full past 10:1, none under 5:1
+                    rem = rem.add(side.scale(g));
+                }
+            }
             return rem.length() < 1e-6 ? null : rem.normalize();
         }
         if (c.latest.v().length() < 0.5) return null; // no meaningful orbit directions when (nearly) still
@@ -767,7 +789,7 @@ public final class Flight {
     /** Ticks are 0.05 s: the last tick of an auto burn gives only what is left. */
     private static final double TICK = 0.05;
     /** Turned to the node within this before the burn starts (deg); during it, it pauses past AUTO_PAUSE_DEG. */
-    private static final double AUTO_START_DEG = 1.5, AUTO_PAUSE_DEG = 6.0;
+    private static final double AUTO_START_DEG = 1.5, AUTO_PAUSE_DEG = 6.0, AUTO_TAIL_DEG = 25.0;
 
     /**
      * Fly the maneuver node: hold the maneuver direction, start half the burn before the node once
@@ -788,15 +810,49 @@ public final class Flight {
         double start = c.nodeTime - 0.5 * left / a;
         if (!c.autoBurning && t < start) { c.throttle = 0; c.autoState = 1; return; }
         double err = c.holdErrorDeg;
-        if (!(Double.isFinite(err) && err < (c.autoBurning ? AUTO_PAUSE_DEG : AUTO_START_DEG))) { c.throttle = 0; c.autoState = 2; return; }
+        // the tail (what is left under half a second at full thrust, Dec 11): the throttle goes by the part
+        // of what is left along where the engine points, and it fires up to AUTO_TAIL_DEG off. Firing that
+        // part always shortens what is left, so the sideways remainder from the main burn is trimmed as the
+        // ship turns onto it. Pausing past 6 deg instead stalled it: the remainder's direction swings
+        // sideways as it shrinks, so it fired a tick, paused a tick, and ended 0.035 m/s off.
+        boolean tail = c.autoBurning && left < a * 0.5;
+        double limit = !c.autoBurning ? AUTO_START_DEG : tail ? AUTO_TAIL_DEG : AUTO_PAUSE_DEG;
+        if (!(Double.isFinite(err) && err < limit)) { c.throttle = 0; c.autoState = 2; return; }
         if (!c.autoBurning) SpaceMod.LOGGER.info("[flight] ship {}: auto burn started, {} m/s at {} m/s^2 (about {} s), {} s from the node",
                 shortId(ship), String.format("%.2f", left), String.format("%.2f", a), String.format("%.1f", left / a), String.format("%.1f", c.nodeTime - t));
         if (!c.autoBurning) c.autoStartT = t;
         c.autoBurning = true;
         c.autoState = 3;
-        double th = Math.max(0.02, Math.min(1.0, left / (a * 0.5))); // ease off over the last half second
-        if (left <= Math.min(0.05, a * TICK)) th = Math.min(1.0, left / (a * TICK)); // the last tick: exactly what is left
+        double along = tail ? left * Math.cos(Math.toRadians(err)) : left; // in the tail: only the part along the engine
+        double th = Math.max(0.02, Math.min(1.0, along / (a * 0.5))); // ease off over the last half second
+        if (along <= Math.min(0.05, a * TICK)) th = Math.min(1.0, along / (a * TICK)); // the last tick: exactly what is left
         c.throttle = th;
+    }
+
+    /**
+     * Diagnostics (Dec 11: the auto burn tipped the Thruster ship): one line a tick while an auto burn
+     * is on, at most 120 per burn; only with the server's diagnostics setting on (off by default).
+     */
+    private static int autoLogLines;
+    static void autoLog(ServerSubLevel ship, Craft c, double t) {
+        if (!c.autoBurn) { autoLogLines = 0; return; }
+        if (!FlightConfig.DIAGNOSTICS.get() || autoLogLines++ >= 120) return;
+        D3 rem = c.nodeActive ? c.nodeDv.sub(c.nodeApplied) : D3.ZERO;
+        D3 side = c.nodeActive && c.nodeDv.length() > 0 ? rem.sub(c.nodeDv.normalize().scale(rem.dot(c.nodeDv.normalize()))) : D3.ZERO;
+        String bell = "";
+        for (BlockEntitySubLevelActor act : ship.getPlot().getBlockEntityActors())
+            if (act instanceof com.spacemod.content.ThrusterTopBlockEntity top) {
+                double[] lv = top.debugLever(), tl = top.debugTilt();
+                bell = String.format(" | lever %s | tilt %.2f %.2f %.2f deg", lv == null ? "none" : String.format("%.2f %.2f %.2f", lv[0], lv[1], lv[2]),
+                        Math.toDegrees(tl[0]), Math.toDegrees(tl[1]), Math.toDegrees(tl[2]));
+                break;
+            }
+        SpaceMod.LOGGER.info("[auto burn] {} t-node {} | state {} throttle {} | error {} deg | left {} (sideways {}) m/s | turn {} {} {} | thrust axis {} | maxAccel {}{}",
+                shortId(ship), String.format("%.2f", t - c.nodeTime), c.autoState, String.format("%.2f", c.throttle),
+                String.format("%.1f", c.holdErrorDeg), String.format("%.3f", rem.length()), String.format("%.3f", side.length()),
+                String.format("%.2f", c.turnX), String.format("%.2f", c.turnY), String.format("%.2f", c.turnZ),
+                c.thrustLocal == null ? "none" : String.format("%.3f %.3f %.3f", c.thrustLocal.x(), c.thrustLocal.y(), c.thrustLocal.z()),
+                String.format("%.2f", c.maxAccel), bell);
     }
 
     static void stopAutoBurn(Craft c) {
@@ -1259,8 +1315,10 @@ public final class Flight {
             keepNodeInPlace(ref.mu, ref.name, c);
             guidance(ref.mu, m, ship, c, t, thrusted);
             autoBurn(ship, c, t);
+            autoLog(ship, c, t);
             if (thrusted) c.quietTicks = 0; else c.quietTicks++;
             c.thrustThisTick = false;
+            Fuel.tick(level, ship, c); // burn what the engines used from the tanks (Dec 11)
             c.impulseThisTick = 0;
             c.teleportedThisTick = false;
             if (now - c.lastInputTick > 10) c.pitch = c.yaw = c.roll = 0;

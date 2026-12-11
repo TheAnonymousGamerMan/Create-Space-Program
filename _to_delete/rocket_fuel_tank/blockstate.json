@@ -1,0 +1,31 @@
+{
+  "variants": {
+    "fill=0": {
+      "model": "spacemod:block/rocket_fuel_tank"
+    },
+    "fill=1": {
+      "model": "spacemod:block/rocket_fuel_tank"
+    },
+    "fill=2": {
+      "model": "spacemod:block/rocket_fuel_tank"
+    },
+    "fill=3": {
+      "model": "spacemod:block/rocket_fuel_tank"
+    },
+    "fill=4": {
+      "model": "spacemod:block/rocket_fuel_tank"
+    },
+    "fill=5": {
+      "model": "spacemod:block/rocket_fuel_tank"
+    },
+    "fill=6": {
+      "model": "spacemod:block/rocket_fuel_tank"
+    },
+    "fill=7": {
+      "model": "spacemod:block/rocket_fuel_tank"
+    },
+    "fill=8": {
+      "model": "spacemod:block/rocket_fuel_tank"
+    }
+  }
+}

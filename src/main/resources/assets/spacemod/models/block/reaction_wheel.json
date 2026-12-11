@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "side": "spacemod:block/reaction_wheel_side",
+    "top": "spacemod:block/reaction_wheel_top",
+    "bottom": "spacemod:block/reaction_wheel_top"
+  }
+}

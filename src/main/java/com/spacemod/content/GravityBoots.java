@@ -43,9 +43,9 @@ public final class GravityBoots {
     public static final DeferredItem<ArmorItem> ITEM = SpaceBlocks.ITEMS.register("gravity_boots",
             () -> new ArmorItem(MATERIAL, ArmorItem.Type.BOOTS, new Item.Properties().durability(ArmorItem.Type.BOOTS.getDurability(25))));
 
-    /** Whether an entity has gravity boots on its feet. */
+    /** Whether an entity wears gravity boots: on its feet, or in a Curios slot (the feet slot, Dec 11). */
     public static boolean wearing(LivingEntity e) {
-        return e.getItemBySlot(EquipmentSlot.FEET).is(ITEM.get());
+        return SpaceGear.wearing(e, ITEM.get());
     }
 
     /**

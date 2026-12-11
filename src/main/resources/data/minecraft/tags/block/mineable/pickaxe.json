@@ -9,6 +9,7 @@
     "spacemod:high_pressurizer",
     "spacemod:thruster_base_diamond",
     "spacemod:thruster_base_brass",
-    "spacemod:thruster_base_netherite"
+    "spacemod:thruster_base_netherite",
+    "spacemod:reaction_wheel"
   ]
 }

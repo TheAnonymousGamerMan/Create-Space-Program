@@ -23,7 +23,8 @@ import java.util.List;
 /**
  * /spacemod test autoburn (Dec 5): the auto burn flies a maneuver node to its exact delta-v. It
  * builds the test rocket next to you, throws it 60 blocks up (climbing at 12 m/s, rocket
- * pointing up), sets a node 3 s ahead of 6 m/s radial out (straight up, so no turning is needed)
+ * pointing up), sets a node 3 s ahead of 6 m/s straight up (along the radius, not "radial", which
+ * is square to the velocity: nearly level while climbing; so little turning is needed)
  * and turns the auto burn on. It checks that the burn starts half its length before the node,
  * ends within 0.02 m/s of the node's delta-v, removes the node and leaves the throttle at 0 with
  * the auto burn off. Then it sets the rocket down where it started. PASSED or the problems.
@@ -91,16 +92,24 @@ public final class AutoBurnTest {
             c.lastOmega = D3.ZERO;
             c.throttle = 0;
             c.autoStartT = c.autoDoneDv = c.autoDoneOff = Double.NaN;
+            c.freeFuel = true; // the burn's precision, not fuel (test fuel does that)
         } else if (r.tick == REGISTER + 4) {
             if (c.latest == null || !(c.maxAccel > 0)) { finish(r, "no flight data or no engine thrust on the rocket"); return; }
             double t = Flight.time(r.level, 1.0);
             r.nodeTime = t + LEAD;
             r.accel = c.maxAccel;
-            Flight.setNode(pf.mu, c, true, r.nodeTime, 0, 0, DV);
+            // straight up at the node (Dec 11): "radial" is square to the velocity, and climbing at
+            // 12 m/s with the planet's turn carrying it sideways that is nearly level (the rocket started
+            // about 80 deg off and spent the whole lead turning, so the burn started late); the same
+            // numbers along the node's own prograde / normal / radial
+            com.spacemod.orbit.Kepler.State at = com.spacemod.orbit.Maneuver.atNode(pf.mu, c.latest, r.nodeTime - c.latestTime);
+            com.spacemod.orbit.Maneuver.Frame nf = com.spacemod.orbit.Maneuver.frame(at);
+            D3 up = at.r().normalize();
+            Flight.setNode(pf.mu, c, true, r.nodeTime, DV * up.dot(nf.prograde()), DV * up.dot(nf.normal()), DV * up.dot(nf.radial()));
             c.autoBurn = true;
             c.autoBurning = false;
             c.hold = Craft.Hold.MANEUVER;
-            say(r, String.format("  node set: %.2f m/s radial out, top acceleration %.2f m/s^2 (a %.2f s burn, so it should start %.2f s before the node)",
+            say(r, String.format("  node set: %.2f m/s straight up, top acceleration %.2f m/s^2 (a %.2f s burn, so it should start %.2f s before the node)",
                     c.nodeDv.length(), r.accel, DV / r.accel, 0.5 * DV / r.accel));
         } else if (r.tick > REGISTER + 4) {
             if (!c.nodeActive && !c.autoBurn) {

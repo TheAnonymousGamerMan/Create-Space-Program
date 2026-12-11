@@ -48,7 +48,8 @@ public final class FlightNet {
                             boolean nodeActive, double nodeTime, double nodePro, double nodeNrm, double nodeRad,
                             double remX, double remY, double remZ,
                             float holdError, double headX, double headY, double headZ,
-                            double topX, double topY, double topZ, byte auto)
+                            double topX, double topY, double topZ, byte auto,
+                            double fuel, double fuelCapacity, double deltaV)
             implements CustomPacketPayload {
         public static final Type<Telemetry> TYPE = new Type<>(SpaceMod.id("flight_telemetry"));
         public static final StreamCodec<FriendlyByteBuf, Telemetry> CODEC = StreamCodec.of(
@@ -90,6 +91,9 @@ public final class FlightNet {
                     buf.writeDouble(p.topY);
                     buf.writeDouble(p.topZ);
                     buf.writeByte(p.auto);
+                    buf.writeDouble(p.fuel);
+                    buf.writeDouble(p.fuelCapacity);
+                    buf.writeDouble(p.deltaV);
                 },
                 buf -> new Telemetry(buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
                         buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
@@ -98,7 +102,8 @@ public final class FlightNet {
                         buf.readBoolean(), buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
                         buf.readDouble(), buf.readDouble(), buf.readDouble(),
                         buf.readFloat(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
-                        buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readByte()));
+                        buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readByte(),
+                        buf.readDouble(), buf.readDouble(), buf.readDouble()));
 
         public D3 r() {
             return new D3(rx, ry, rz);
@@ -116,6 +121,11 @@ public final class FlightNet {
         /** The ship's up (inertial unit vector), or null. */
         public D3 top() {
             return Double.isFinite(topX) && (topX != 0 || topY != 0 || topZ != 0) ? new D3(topX, topY, topZ) : null;
+        }
+
+        /** Rocket Fuel is needed (Dec 11): false when the engines fire without it (fuel is sent as -1). */
+        public boolean fuelNeeded() {
+            return fuel >= 0;
         }
 
         /** Delta-v still to do for the node (inertial), as the server counts it. */
@@ -287,7 +297,8 @@ public final class FlightNet {
                     (byte) c.hold.ordinal(), c.engines, c.mass, c.maxAccel,
                     c.nodeActive, c.nodeTime, c.nodePro, c.nodeNrm, c.nodeRad, rem.x(), rem.y(), rem.z(),
                     (float) c.holdErrorDeg, h == null ? Double.NaN : h.x(), h == null ? 0 : h.y(), h == null ? 0 : h.z(),
-                    up == null ? Double.NaN : up.x(), up == null ? 0 : up.y(), up == null ? 0 : up.z(), c.autoState));
+                    up == null ? Double.NaN : up.x(), up == null ? 0 : up.y(), up == null ? 0 : up.z(), c.autoState,
+                    Double.isInfinite(c.deltaV) ? -1 : c.fuel, c.fuelCapacity, Double.isInfinite(c.deltaV) ? -1 : c.deltaV));
         }
     }
 }

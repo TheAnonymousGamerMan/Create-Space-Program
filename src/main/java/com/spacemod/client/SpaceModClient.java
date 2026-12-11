@@ -54,6 +54,16 @@ public class SpaceModClient {
         // the Thruster Base's gimballed bell (Dec 10)
         modEventBus.addListener(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers.class, e ->
                 e.registerBlockEntityRenderer(com.spacemod.content.SpaceBlocks.THRUSTER_BASE_BE.get(), c -> new com.spacemod.client.flight.ThrusterBaseRenderer()));
+        // Rocket Fuel (Dec 11): water's textures tinted pale amber, in the world, in buckets and in Create's tanks
+        modEventBus.addListener(net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent.class, e -> e.registerFluidType(
+                new net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions() {
+                    @Override public net.minecraft.resources.ResourceLocation getStillTexture() { return net.minecraft.resources.ResourceLocation.withDefaultNamespace("block/water_still"); }
+                    @Override public net.minecraft.resources.ResourceLocation getFlowingTexture() { return net.minecraft.resources.ResourceLocation.withDefaultNamespace("block/water_flow"); }
+                    @Override public net.minecraft.resources.ResourceLocation getOverlayTexture() { return net.minecraft.resources.ResourceLocation.withDefaultNamespace("block/water_overlay"); }
+                    @Override public int getTintColor() { return com.spacemod.content.SpaceFluids.COLOUR; }
+                }, com.spacemod.content.SpaceFluids.ROCKET_FUEL_TYPE.get()));
+        // Ponder scenes for the rocket parts (hold W, Dec 11)
+        net.createmod.ponder.foundation.PonderIndex.addPlugin(new com.spacemod.client.ponder.SpacePonderPlugin());
         com.spacemod.client.space.FrameShiftClient.init();
         com.spacemod.client.space.VacuumClient.init();
         com.spacemod.client.globe.GlobeRenderer.init();

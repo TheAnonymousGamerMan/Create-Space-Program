@@ -157,6 +157,6 @@ public final class EvaTelemetry {
                 0.0F, (byte) Craft.Mode.PHYSICS.ordinal(), false, circumference,
                 (byte) 0, 0, 0.0, 0.0,
                 false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-                0.0F, head.x(), head.y(), head.z(), top.x(), top.y(), top.z(), (byte) 0));
+                0.0F, head.x(), head.y(), head.z(), top.x(), top.y(), top.z(), (byte) 0, -1, 0, -1));
     }
 }

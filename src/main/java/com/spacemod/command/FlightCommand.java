@@ -55,6 +55,7 @@ public final class FlightCommand {
                 .then(Commands.literal("ship")
                         .then(Commands.literal("list").executes(FlightCommand::ships))
                         .then(Commands.literal("build").requires(s -> s.hasPermission(2)).executes(FlightCommand::testShip))
+                        .then(Commands.literal("fuel").requires(s -> s.hasPermission(2)).executes(FlightCommand::fuel))
                         .then(Commands.literal("locate").then(Commands.argument("id", com.mojang.brigadier.arguments.StringArgumentType.word())
                                 .executes(FlightCommand::locate)))
                         .then(Commands.literal("recover").requires(s -> s.hasPermission(2))
@@ -98,7 +99,15 @@ public final class FlightCommand {
      * Used by ship build and the drag, auto burn and docking tests (the one-block Rocket Engine is gone, Dec 11).
      */
     public static ServerSubLevel buildTestShip(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos base, net.minecraft.core.Direction look) {
+        return buildTestShip(level, base, look, 0);
+    }
+
+    /** As buildTestShip, with up to 4 Reaction Wheels on the deck's corners (Dec 11, test wheels). */
+    public static ServerSubLevel buildTestShip(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos base, net.minecraft.core.Direction look, int wheels) {
         java.util.List<net.minecraft.core.BlockPos> blocks = new java.util.ArrayList<>();
+        int[][] corners = {{-1, -1}, {1, 1}, {1, -1}, {-1, 1}};
+        for (int i = 0; i < Math.min(4, wheels); i++)
+            set(level, blocks, base.offset(corners[i][0], 2, corners[i][1]), com.spacemod.content.SpaceBlocks.REACTION_WHEEL.get().defaultBlockState());
         set(level, blocks, base.below(), com.spacemod.content.SpaceBlocks.THRUSTER_BASE.get().defaultBlockState());
         set(level, blocks, base, com.spacemod.content.SpaceBlocks.THRUSTER_TOP.get().defaultBlockState());
         for (int dx = -1; dx <= 1; dx++)
@@ -111,15 +120,34 @@ public final class FlightCommand {
                 .setValue(com.spacemod.content.FlightComputerBlock.FACING, net.minecraft.core.Direction.UP)
                 .setValue(com.spacemod.content.FlightComputerBlock.TOP, look);
         set(level, blocks, base.relative(look).above(2), computer);
+        // a Create Fluid Tank behind the seat (Dec 11, Rocket Fuel), filled once the ship is flying (Fuel.fillWhenFound)
+        net.minecraft.world.level.block.Block tank = net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                .get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("create", "fluid_tank"));
+        if (tank != net.minecraft.world.level.block.Blocks.AIR) set(level, blocks, base.relative(look.getOpposite()).above(2), tank.defaultBlockState());
         net.minecraft.core.BlockPos min = base.offset(-1, -1, -1), max = base.offset(1, 2, 1);
-        return dev.ryanhcode.sable.api.SubLevelAssemblyHelper.assembleBlocks(level, base.above(), blocks,
+        ServerSubLevel ship = dev.ryanhcode.sable.api.SubLevelAssemblyHelper.assembleBlocks(level, base.above(), blocks,
                 new dev.ryanhcode.sable.companion.math.BoundingBox3i(min.getX(), min.getY(), min.getZ(), max.getX(), max.getY(), max.getZ()));
+        com.spacemod.flight.Fuel.fillWhenFound(ship);
+        return ship;
     }
 
     private static void set(net.minecraft.server.level.ServerLevel level, java.util.List<net.minecraft.core.BlockPos> list,
                             net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
         level.setBlock(pos, state, 3);
         list.add(pos);
+    }
+
+    /** /spacemod ship fuel (Dec 11): fill every tank on the ship you're on with Rocket Fuel. */
+    private static int fuel(CommandContext<CommandSourceStack> ctx) {
+        net.minecraft.server.level.ServerPlayer p = ctx.getSource().getPlayer();
+        ServerSubLevel ship = p == null ? null : com.spacemod.flight.Flight.shipOf(p);
+        if (ship == null) { ctx.getSource().sendFailure(Component.literal("Stand on (or sit in) a ship first.")); return 0; }
+        var tanks = com.spacemod.flight.Fuel.tanks(p.serverLevel(), ship);
+        if (tanks.isEmpty()) { ctx.getSource().sendFailure(Component.literal("That ship has no tanks: put a Create Fluid Tank on it.")); return 0; }
+        int put = com.spacemod.flight.Fuel.fill(tanks);
+        long[] ac = com.spacemod.flight.Fuel.amount(tanks);
+        ctx.getSource().sendSuccess(() -> Component.literal(String.format("Added %,d mB of Rocket Fuel: %,d / %,d mB in %d tank(s).", put, ac[0], ac[1], tanks.size())), true);
+        return 1;
     }
 
     private static int ships(CommandContext<CommandSourceStack> ctx) {

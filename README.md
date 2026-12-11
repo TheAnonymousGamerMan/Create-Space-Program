@@ -9,6 +9,7 @@
 | Create | 6.0.10 | Latest release; the build Sable compiles against |
 | Sable | 2.0.6 | Physics engine behind Aeronautics |
 | Create Aeronautics | 1.3.3 (2026-11-20) | Latest release |
+| Curios | 9.6.1+1.21.1 | Required (Dec 11): suit, jetpack and boots slots |
 
 All versions live in `gradle.properties`.
 
@@ -374,6 +375,42 @@ the build limit (Y 320).
   at full throttle, in Sable force units (one block weighs about 11); an iron Thruster gives 2. The Flight Computer has built-in reaction
   wheels (rate control; no input = hold rotation). Place it normally for a level nose, or while
   sneaking for a rocket (nose up, top towards where you faced).
+- **Rocket Fuel** (Dec 11): Thrusters burn it from any Create Fluid Tank on the ship (any fluid tank
+  block works; the fuel weighs nothing). Made in a Create Mixer (no heat): a coal or charcoal, a dried kelp and 250 mB of lava
+  give 250 mB; it has a bucket. An iron Thruster gets `fuelImpulse` (1.125) impulse per mB, better
+  bases more (Diamond x1/0.85, Brass x1/0.70, Netherite x1/0.55); at full surface thrust an iron
+  Thruster burns about 2,700 mB a second, ten times less in space (it burns by the push it gives). The
+  HUD shows a FUEL bar in the right column (under the orbit / maneuver lines) with the delta-v left
+  and the mB in the tanks (fuel x impulse per mB / mass), and the maneuver panel warns when a node needs more delta-v than is left. An
+  empty tank stops the engines and their flame (even with the throttle still up). The test rocket (`ship build`) has a Create Fluid Tank behind the
+  seat that fills itself: about 220 m/s of delta-v. `/spacemod ship fuel` (op) fills every tank on
+  your ship. `fuelRequired = false` (server config) turns fuel off. `/spacemod test fuel` checks the
+  fluid, bucket and recipe, the readouts, the amount burned and that an empty tank stops the engine.
+- **Weather Radar dish** (Dec 11): a white curved dish (middle panel, side panels set forward, top and
+  bottom lips) with a grey back, drawn like Create's own turning parts (a Flywheel `PartialModel` through
+  Create's `CachedBuffers`, shaded by side): every face has explicit texture coordinates: the dish
+  reaches 18.5 px, above the block, and faces without them get coordinates from their place in
+  the block, negative above 16, which read neighbouring textures in the atlas: transparent ones made
+  the top of the dish vanish under the cutout renderer, a dark one left a stray square. It turns by Create's
+  animation clock, so it also turns in Ponder.
+- **Ponder** (Dec 11): hold W over a Thruster Top or Base, the Flight Computer, a Reaction Wheel, a
+  Rocket Fuel bucket or a Create Fluid Tank (making fuel in a Mixer, filling a tank), the Weather Radar
+  (driving it, the scope, the comparator, warnings), the Low / High Pressurizer, or Gravity Boots. The
+  Thruster and Flight Computer scenes show the fuel tank and the fuel display.
+  Scenes: building a Thruster (base, top, firing, the gimbal swinging, the four tiers), flying with
+  the Flight Computer (level vs sneaking placement, controls), turning with Reaction Wheels
+  (`client/ponder/SpacePonderPlugin` + `SpacePonderScenes`, structures in `assets/spacemod/ponder/*.nbt`).
+  The shown text comes from the lang file (`spacemod.ponder.<scene>.header` / `.text_N`, in the
+  order the scene shows them), so change both together.
+- **Reaction Wheel** (Dec 11): more turning. A ship's turning torque is the Flight Computer's own
+  `computerTorque` (35, weak) plus `wheelTorque` (40) for each Reaction Wheel on it; its angular
+  acceleration is that over its moment of inertia about the turn, at most `turnAcceleration` (1.5
+  rad/s^2), so heavier ships need more wheels (the 3 x 3 test rocket, inertia 56 about its roll axis,
+  turns at 0.63 alone and reaches the cap with one wheel; `test wheels` PASSED Dec 11: 0.68 and
+  1.62 measured against 0.63 and 1.50). Holds brake in time with what the wheels give. No
+  power needed; any side up. Recipe: a shaft, 2 iron sheets, a large cogwheel and an andesite casing
+  (nothing from the Nether; a Flight Computer takes one). `/spacemod test wheels` rolls a plain test rocket and one with 2 wheels from rest and checks
+  each turns at its expected rate.
 - **Thruster** (Dec 2): a Thruster Top on a Thruster Base is one engine, nozzle down, 2 engine
   units (iron). **Gimbal (Dec 10):** whenever you steer (firing or not, as in KSP), the base's bell swings up to 6° (at 40°/s)
   to help the turn the Flight Computer asks for (your steering, or a hold), and the push leans with
@@ -394,11 +431,16 @@ the build limit (Y 320).
 
   "In space" multiplies `spaceThrustScale` (0.1) for that engine (`Flight.thrustScale(level, y,
   spaceFactor)`, and each engine counts by its own strength in the ship's readouts); fuel use is
-  only shown until there is fuel. The tooltip lists them. Recipes: Thruster Top = 4 iron sheets,
+  only shown until there is fuel. The tooltip lists them. Recipes: Flight Computer (Dec 11) = 2 redstone repeaters, a compass, 2 redstone, a Reaction Wheel and an iron sheet; Thruster Top = 4 iron sheets,
   2 redstone, a blast furnace; Iron base = 4 iron sheets + an iron block; Diamond = 5 diamonds + an
   Iron base; Brass = 4 brass blocks + a precision mechanism + a Diamond base; Netherite = smithing a
   Brass base with a netherite upgrade template and a netherite ingot. `test thruster` checks each
   tier beats the one before in everything and that the iron base still gives 2 engine units.
+  The thrust axis the Flight Computer points includes the bell's steady lean (`Engine.push()`, the
+  tilt averaged over about a second of firing), so the lean that keeps the push through the centre
+  of mass doesn't leave the burn off sideways (Dec 11; holding the bell straight instead let the
+  off-centre push tip the ship). `test docking` now orbits 100 m above the up hand-off when that is higher than
+  500 m (700 m at the Overworld; at 500 m both ships were handed straight back down).
 - **Readout and map**: the server sends the pilot and passengers the orbit 4 times a second; the
   client shows altitude, surface and orbital speed, Ap / Pe with countdowns, impact warning,
   throttle, and the orbit on the world map (M; originally a separate O map, since dropped).
@@ -783,7 +825,10 @@ Round worlds are pregenerated in the background (`planet/Pregen`).
 - **Hand-off:** climbing past the hand-off height (600 m; 300 m on airless moons) moves the ship
   into the shared `spacemod:space` dimension, into a free-falling "bubble" frame; coming down
   through it moves it back (`space/HandOff`, `space/SpaceBubbles`). Ships, players on EVA and
-  items keep their exact motion.
+  items keep their exact motion. Dec 11: your game no longer draws the ship frozen kilometres off
+  after a hand-off (its snapshot buffer held a pose from before the move, and once the ship came to
+  rest it was extrapolated to new + (new − old)); a snapshot more than 200 m from the last one now
+  counts as a teleport and drops the older ones (`mixin/client/SnapshotInterpolatorMixin`).
 - **Time warp** (`[` `]` `\`, or `/spacemod warp`): your ship's own clock, in space only; it stops
   at maneuver nodes, SOI changes and on the way down to a hand-off.
 - **Planner** (`/spacemod plan <body>` or the map's Plan buttons): sets a maneuver node for a
@@ -850,7 +895,13 @@ Round worlds are pregenerated in the background (`planet/Pregen`).
   moved meanwhile); the ghost "X when you leave" marks only leaving home. Body names are written
   only where they don't pile up (24 px from their parent on screen, or the body in focus).
 - **Auto burn** (B, or the map button) flies a node; nodes far ahead stay put on the orbit while it is
-  re-measured (`orbit/NodeLock`).
+  re-measured (`orbit/NodeLock`). In its tail (under half a second of full thrust left, Dec 11) it
+  throttles by the part of what is left along the engine and keeps firing up to 25° off (6° before),
+  chasing what is left down to 0.02 m/s, so the sideways remainder from the main burn is trimmed
+  instead of stalling it. While plenty is left it aims past the sideways part (counted twice from
+  10:1 along:sideways, fading out by 5:1) and its hold closes 6x the angle a second near the target
+  (2x otherwise), so the sideways part is cancelled early with a small lean. With the server's `diagnostics` setting on, each tick of an auto burn is
+  logged (`[auto burn]`, at most 120 lines; off by default).
 
 ### Gravity on foot (Dec 8)
 - **Near the ground** every round world gives its full surface gravity up to 48 blocks above the
@@ -864,6 +915,27 @@ Round worlds are pregenerated in the background (`planet/Pregen`).
   with the Overworld's gravity on any world. High up and in space you still float with your ship as
   before; ships aren't affected. Recipe: lodestone over iron boots between two Create iron sheets,
   redstone under. `test gravity` checks both and your own gravity where you stand.
+
+### Space gear and Curios (Dec 11)
+Curios is now a required dependency (Gradle downloads it from `maven.theillusivec4.top`). Players
+get the Curios **body**, **back** and a new **feet** slot (`data/spacemod/curios/`; which item goes
+where: the `curios:body/back/feet` item tags).
+- **Space Suit** (`content/SpaceGear`): one item, worn as a chestplate or in the body slot. Where
+  there is no air you take `vacuumDamage` (2 = one heart) a second without one; there is no oxygen to
+  run out of. Air: the Overworld and the Nether below their air ceiling (`Flight.atmosphereTop`, Y 320
+  on the Overworld by default), and any dimension that isn't one of ours. No air: the space dimension
+  and every other world (Mars's and Titan's air is for drag, not breathing). Seated players are not
+  exempt: wear the suit in the cockpit too. Creative and spectator players aren't hurt.
+  `vacuumNeedsSuit = false` (server config) turns this off. Damage type `spacemod:vacuum` goes through
+  armour. Recipe: glass over a leather chestplate between white wool, iron sheets and wool under.
+- **EVA Jetpack**: back slot. Floating free in vacuum, W/A/S/D, jump and sneak only move you while
+  wearing it (and the slow-down near a ship only works with it); without it you drift. It never runs
+  out. Recipe: iron sheets around a propeller over a fluid tank, copper sheets as the nozzles.
+- **Gravity Boots** also work in the feet slot (`SpaceGear.wearing`: armour slots or any Curios slot).
+- The jetpack isn't drawn on your back yet (no Curios renderer); the suit shows as armour only when
+  worn as a chestplate.
+- `test gear` (as a player): the slots, each item seen in its Curios slot and as armour, the
+  breathing rule, the damage type, and the suit protecting you. Your slots are put back.
 
 ### Map and sky
 - **Orbit map** (`client/map/WorldMapScreen`): follows the body whose SOI you're in (the Sun between
@@ -905,7 +977,7 @@ rings are sampled on each ring, `GasGiant.ringSamples`, so they show at a hundre
 ### Tests added in this period
 `test mars`, `test sunsurface`, `test sunview`, `test nether`, `test jupiter`, `test jovian`,
 `test saturn`, `test uranus`, `test neptune`, `test pluto`, `test gravity`, `test glowstone`, `test correction`, `test moonreturn`, `test chain`, `test mappath`, `test transfer`, `test warp`, `test nodelock`, `test autoburn`, `test relief`,
-`test drag`, `test thruster`, `test sky` (client: the sky each world really gets) (and the
+`test drag`, `test thruster`, `test gear`, `test sky` (client: the sky each world really gets) (and the
 `test weather ...` family). Project notes for each feature
 are in the claude.ai project ("spacemod ksp style planets").
 

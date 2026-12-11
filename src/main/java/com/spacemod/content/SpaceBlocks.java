@@ -69,6 +69,15 @@ public final class SpaceBlocks {
             BLOCK_ENTITIES.register("thruster_top", () -> BlockEntityType.Builder.of(ThrusterTopBlockEntity::new, THRUSTER_TOP.get()).build(null));
     public static final DeferredItem<BlockItem> WEATHER_RADAR_ITEM = ITEMS.registerSimpleBlockItem(WEATHER_RADAR);
 
+    /** Reaction Wheel (Dec 11): more turning torque for the ship's Flight Computer; see ReactionWheelBlock. */
+    public static final DeferredBlock<ReactionWheelBlock> REACTION_WHEEL = BLOCKS.register("reaction_wheel",
+            () -> new ReactionWheelBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.0f, 6.0f)
+                    .sound(SoundType.METAL).requiresCorrectToolForDrops()));
+    public static final DeferredItem<BlockItem> REACTION_WHEEL_ITEM = ITEMS.registerSimpleBlockItem(REACTION_WHEEL);
+    @SuppressWarnings("DataFlowIssue")
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ReactionWheelBlockEntity>> REACTION_WHEEL_BE =
+            BLOCK_ENTITIES.register("reaction_wheel", () -> BlockEntityType.Builder.of(ReactionWheelBlockEntity::new, REACTION_WHEEL.get()).build(null));
+
     /** Low and High Pressurizers: turned by a Create shaft from below; see PressurizerBlock. */
     public static final DeferredBlock<PressurizerBlock> LOW_PRESSURIZER = BLOCKS.register("low_pressurizer",
             () -> new PressurizerBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.0f, 6.0f)
@@ -95,6 +104,8 @@ public final class SpaceBlocks {
             .icon(() -> new ItemStack(THRUSTER_TOP_ITEM.get()))
             .displayItems((params, out) -> {
                 out.accept(FLIGHT_COMPUTER_ITEM.get());
+                out.accept(REACTION_WHEEL_ITEM.get());
+                out.accept(SpaceFluids.ROCKET_FUEL_BUCKET.get());
                 out.accept(THRUSTER_BASE_ITEM.get());
                 out.accept(THRUSTER_BASE_DIAMOND_ITEM.get());
                 out.accept(THRUSTER_BASE_BRASS_ITEM.get());
@@ -104,6 +115,8 @@ public final class SpaceBlocks {
                 out.accept(LOW_PRESSURIZER_ITEM.get());
                 out.accept(HIGH_PRESSURIZER_ITEM.get());
                 out.accept(GravityBoots.ITEM.get()); // Dec 8
+                out.accept(SpaceGear.SPACE_SUIT.get()); // Dec 11
+                out.accept(SpaceGear.EVA_JETPACK.get());
             })
             .build());
 
@@ -120,9 +133,11 @@ public final class SpaceBlocks {
                     catch (IllegalStateException notLoaded) { return 8.0; }
                 });
         }));
+        SpaceFluids.register(modBus); // Rocket Fuel (Dec 11): adds its block and bucket to BLOCKS and ITEMS
         BLOCKS.register(modBus);
         GravityBoots.MATERIALS.register(modBus); // before the boots item that uses it (Dec 8)
         java.util.Objects.requireNonNull(GravityBoots.ITEM); // loads GravityBoots, which adds the boots to ITEMS
+        java.util.Objects.requireNonNull(SpaceGear.SPACE_SUIT); // the space suit and EVA jetpack (Dec 11), likewise
         ITEMS.register(modBus);
         BLOCK_ENTITIES.register(modBus);
         TABS.register(modBus);

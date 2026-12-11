@@ -50,16 +50,19 @@ public class FlightComputerBlockEntity extends BlockEntity implements BlockEntit
                 .fma(rate * c.roll, a[0]);
         // Attitude hold: with no pitch/yaw input, turn the thrust axis onto the hold target
         // (rate limited, braking in time: speed <= sqrt(2 a angle)); roll input still applies.
+        double torque = torque(c);
         if (c.pitch == 0 && c.yaw == 0 && c.holdWorld != null) {
-            want = holdRate(c, a, subLevel, rate).fma(rate * c.roll, a[0]);
+            want = holdRate(c, a, subLevel, rate, mass, torque).fma(rate * c.roll, a[0]);
         }
         // current turn rate relative to space, in ship axes (the frame's own turning is not the ship's)
         Vector3d w = handle.getAngularVelocity(new Vector3d());
         w.sub(c.lastOmega.x(), c.lastOmega.y(), c.lastOmega.z());
         subLevel.logicalPose().orientation().transformInverse(w);
         Vector3d err = want.sub(w, new Vector3d());
-        double maxStep = FlightConfig.TURN_ACCELERATION.get() * timeStep;
         double len = err.length();
+        // the most the turn rate changes this tick: the wheels' torque over the moment of inertia about
+        // the change wanted (Dec 11, Reaction Wheels: a heavier ship turns slower), capped at turnAcceleration
+        double maxStep = alpha(mass, torque, len > 1e-12 ? err : new Vector3d(0, 1, 0)) * timeStep;
         // for the gimbals (Dec 10): the turn asked for, as a share of the full turn rate, for as long
         // as it is asked (steering keys or a hold turning the ship), like KSP's gimbals; with nothing
         // asked, the small corrections that hold the rotation still (the error, as a share of the
@@ -79,8 +82,26 @@ public class FlightComputerBlockEntity extends BlockEntity implements BlockEntit
         handle.applyLinearAndAngularImpulse(new Vector3d(), impulse, true);
     }
 
+    /** Turning torque on a ship: the Flight Computer's own plus each Reaction Wheel's (Dec 11). */
+    public static double torque(Craft c) {
+        return FlightConfig.COMPUTER_TORQUE.get() + Math.max(0, c.wheels) * FlightConfig.WHEEL_TORQUE.get();
+    }
+
+    /**
+     * Angular acceleration (rad/s^2) a torque gives about direction n (ship axes): torque over the
+     * moment of inertia about n, at most turnAcceleration.
+     */
+    public static double alpha(MassData mass, double torque, org.joml.Vector3dc n) {
+        double cap = FlightConfig.TURN_ACCELERATION.get();
+        double l = n.length();
+        if (mass == null || mass.isInvalid() || l < 1e-12) return cap;
+        Vector3d u = new Vector3d(n).div(l);
+        double inertia = u.dot(mass.getInertiaTensor().transform(new Vector3d(u)));
+        return inertia > 1e-9 ? Math.min(cap, torque / inertia) : cap;
+    }
+
     /** Wanted turn rate (ship axes) that brings the thrust axis (else the nose) onto the hold target. */
-    private static Vector3d holdRate(Craft c, Vector3d[] a, ServerSubLevel subLevel, double rate) {
+    private static Vector3d holdRate(Craft c, Vector3d[] a, ServerSubLevel subLevel, double rate, MassData mass, double torque) {
         Vector3d target = new Vector3d(c.holdWorld.x(), c.holdWorld.y(), c.holdWorld.z());
         subLevel.logicalPose().orientation().transformInverse(target);
         Vector3d axis = c.thrustLocal != null ? new Vector3d(c.thrustLocal.x(), c.thrustLocal.y(), c.thrustLocal.z()) : new Vector3d(a[0]);
@@ -94,8 +115,11 @@ public class FlightComputerBlockEntity extends BlockEntity implements BlockEntit
             turn = axis.cross(p, new Vector3d());
         }
         turn.normalize();
-        double brake = Math.sqrt(2.0 * 0.6 * FlightConfig.TURN_ACCELERATION.get() * angle);
-        double speed = Math.min(rate, Math.min(brake, 2.0 * angle));
+        double brake = Math.sqrt(2.0 * 0.6 * alpha(mass, torque, turn) * angle); // brakes in time with what the wheels give (Dec 11)
+        // near the target: closes 2x the angle a second, 6x in an auto burn (Dec 11: at 2x it trailed the
+        // remaining burn's slowly turning direction by about 1 deg, which left 0.05 m/s sideways)
+        double gain = c.autoBurning ? 6.0 : 2.0;
+        double speed = Math.min(rate, Math.min(brake, gain * angle));
         return turn.mul(speed);
     }
 }

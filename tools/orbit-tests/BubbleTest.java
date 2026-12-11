@@ -72,7 +72,11 @@ public class BubbleTest {
         double[] r = approach(new D3(0, 0, 0), zero, new D3(3000, 0, 0), new D3(-5, 0, 0), h100, 0.05, 1000);
         check(!Double.isNaN(r[1]) && r[0] <= 300.01 && r[0] > 250, String.format("slow 5 m/s approach: merged at gap %.1f m, %.0f s before contact, %d switch(es)", r[0], r[1], (int) r[2]));
         r = approach(new D3(0, 0, 0), new D3(200, 0, 0), new D3(30000, 0, 0), new D3(-200, 0, 0), h100, 0.05, 200);
-        check(!Double.isNaN(r[1]) && r[1] > 9.9, String.format("head-on 400 m/s closing, horizontal: merged at gap %.0f m, %.1f s before contact", r[0], r[1]));
+        // Both hulls must fit. Sim.step records the gap after one more tick of travel.
+        double firstFitGap = 2 * BubblePlanner.CAP_XZ - 4 * h100.x();
+        double gapAtPlan = r[0] + 400 * 0.05;
+        check(r[1] > 0 && gapAtPlan <= firstFitGap + 1e-6 && gapAtPlan + 400 * 0.05 > firstFitGap,
+                String.format("head-on 400 m/s closing, horizontal: merged at first fit, gap %.0f m, %.2f s before contact", gapAtPlan, r[1] + 0.05));
         r = approach(new D3(0, 0, 0), new D3(0, 300, 0), new D3(0, 20000, 0), new D3(0, -300, 0), h100, 0.05, 200);
         check(!Double.isNaN(r[1]) && r[0] <= 2 * BubblePlanner.CAP_Y, String.format("head-on 600 m/s closing, vertical: merged as soon as both fit (gap %.0f m), %.1f s before contact", r[0], r[1]));
         r = approach(new D3(0, 0, 0), new D3(0, 500, 0), new D3(0, 20000, 0), new D3(0, -500, 0), h10, 0.05, 80);

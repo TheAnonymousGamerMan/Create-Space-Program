@@ -120,12 +120,13 @@ public class ThrusterTopBlockEntity extends BlockEntity implements BlockEntitySu
         // the tier (Dec 10): its push, and how well it does in vacuum
         double scale = Flight.thrustScale(subLevel.getLevel(), subLevel.logicalPose().position().y(), spaceFactor());
         double f = FlightConfig.ENGINE_THRUST.get() * thrustFactor() * scale * c.throttle * timeStep;
+        f = com.spacemod.flight.Fuel.takeImpulse(c, f, fuelUse());
+        if (!(f > 0)) return;
         // up in the ship's own (plot) axes, leaning with the gimbal, at the middle of the pair (the top of the base)
         double[] d = Gimbal.direction(a, tilt);
         handle.applyImpulseAtPoint(at, new Vector3d(d[0] * f, d[1] * f, d[2] * f));
         c.thrustThisTick = true;
         c.impulseThisTick += f;
-        c.fuelThisTick += com.spacemod.flight.Fuel.burn(f, fuelUse()); // taken from the tanks on the server tick
     }
 
     @Override

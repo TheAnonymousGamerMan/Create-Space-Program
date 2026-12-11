@@ -480,7 +480,6 @@ public final class Flight {
 
             if (thrusted) c.quietTicks = 0; else c.quietTicks++;
             c.thrustThisTick = false;
-            Fuel.tick(level, ship, c); // burn what the engines used from the tanks (Dec 11)
             c.impulseThisTick = 0;
             c.teleportedThisTick = false;
             if (now - c.lastInputTick > 10) {
@@ -621,6 +620,8 @@ public final class Flight {
         c.thrustLocal = axis.length() > 1e-9 ? axis.normalize() : null;
         var mt = ship.getMassTracker();
         c.mass = mt == null || mt.isInvalid() ? Double.NaN : mt.getMass();
+        // Account for this step's drains and any refills before deciding if a burn can run.
+        Fuel.tick(ship.getLevel(), ship, c);
         // net thrust (engines pointing different ways partly cancel)
         double thrust = axis.length() * FlightConfig.ENGINE_THRUST.get(); // each engine's strength here is in the axis already
         c.maxAccel = c.mass > 0 ? thrust / c.mass : 0.0;
@@ -1318,7 +1319,6 @@ public final class Flight {
             autoLog(ship, c, t);
             if (thrusted) c.quietTicks = 0; else c.quietTicks++;
             c.thrustThisTick = false;
-            Fuel.tick(level, ship, c); // burn what the engines used from the tanks (Dec 11)
             c.impulseThisTick = 0;
             c.teleportedThisTick = false;
             if (now - c.lastInputTick > 10) c.pitch = c.yaw = c.roll = 0;

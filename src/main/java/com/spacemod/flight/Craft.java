@@ -70,17 +70,11 @@ public final class Craft {
     public double holdErrorDeg = Double.NaN;
     /** Thrust direction in the ship's own axes (sum of the engines' pushes), null without engines. */
     public D3 thrustLocal;
-    /**
-     * Fuel (Dec 11, see Fuel): what the engines burned on the physics tick (mB, taken from the tanks
-     * on the server tick), what is owed below 1 mB, the tanks found, the Rocket Fuel in them and their
-     * room for it (mB), whether the engines may fire, the thrust-weighted fuel use of the ship's
-     * engines (1 = iron), and the delta-v left (m/s; infinite when fuel isn't needed).
-     */
-    public volatile double fuelThisTick;
-    public double fuelDebt;
+    /** Shared across all engines and physics substeps on this ship. */
+    final FuelMeter fuelMeter = new FuelMeter();
     public java.util.List<net.neoforged.neoforge.fluids.capability.IFluidHandler> fuelTanks;
     public long fuelScanTick = Long.MIN_VALUE / 2, fuel, fuelCapacity;
-    public volatile boolean hasFuel = true;
+    public volatile boolean hasFuel;
     public double fuelFactor = 1.0, deltaV = Double.POSITIVE_INFINITY;
     /** Tests: the engines fire without fuel. */
     public boolean freeFuel;

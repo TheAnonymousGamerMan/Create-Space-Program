@@ -46,6 +46,13 @@ config="spacemod.sable.mixins.json"
     side="BOTH"
 
 [[dependencies.${mod_id}]]
+    modId="dimensional_sable"
+    type="required"
+    versionRange="[1.1.0,)"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
     modId="aeronautics"
     type="required"
     versionRange="[1.3.3,)"

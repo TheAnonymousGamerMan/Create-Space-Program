@@ -40,7 +40,7 @@ public final class AutoBurnTest {
         ServerLevel level;
         ServerSubLevel ship;
         BlockPos at;
-        int tick;
+        int tick, waitTicks;
         double nodeTime = Double.NaN, accel;
         final List<String> problems = new ArrayList<>();
     }
@@ -78,7 +78,7 @@ public final class AutoBurnTest {
         Craft c = Flight.craft(r.ship);
         PlanetFrame pf = Flight.frame(r.level);
         if (c == null || pf == null) {
-            if (++r.tick > 200) finish(r, "the rocket never became a spacecraft");
+            if (++r.waitTicks > 200) finish(r, "the rocket never became a spacecraft");
             return;
         }
         r.tick++;
@@ -138,6 +138,7 @@ public final class AutoBurnTest {
                 Flight.stopAutoBurn(c);
                 c.throttle = 0;
                 c.forcePhysics = false;
+                c.freeFuel = false;
                 c.hold = Craft.Hold.OFF;
             }
             Flight.place(SubLevelPhysicsSystem.get(r.level), r.ship, new Vector3d(r.at.getX() + 0.5, r.at.getY() + 1.5, r.at.getZ() + 0.5), new Quaterniond(), new Vector3d());

@@ -22,10 +22,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Rocket fuel on a ship (Dec 11). Thrusters burn Rocket Fuel from any Create Fluid Tank (any block
  * with a fluid tank, really) on the ship: fuelImpulse impulse per mB for an iron Thruster, more for
- * better bases (divided by their tier's fuel use). An engine adds what it burns to Craft.fuelThisTick
- * on the physics tick; here, on the server tick, it is taken out of the tanks, and the ship's fuel,
- * capacity and delta-v left (fuel x impulse per mB / mass: the fuel itself weighs nothing) are
- * worked out for the HUD. With no fuel left, Craft.hasFuel is false and the engines stop.
+ * better bases (divided by their tier's fuel use). Each physics substep pays for its impulse
+ * before applying it. The server tick refreshes tank discovery and HUD readouts.
  * The fuelRequired setting (on by default) and Craft.freeFuel (tests) skip all this.
  */
 public final class Fuel {
@@ -40,7 +38,13 @@ public final class Fuel {
         if (ship != null) FILL.add(ship.getUniqueId());
     }
 
-    /** Each server tick, after the engines have run: tanks, burning, readouts. */
+    /** Sable invokes engine actors synchronously during the server physics step. */
+    public static double takeImpulse(Craft c, double requested, double fuelUse) {
+        if (c.freeFuel || !FlightConfig.FUEL_REQUIRED.get()) return requested;
+        return c.fuelMeter.pay(requested, burn(requested, fuelUse), mb -> drain(c.fuelTanks, mb));
+    }
+
+    /** Refresh tanks and readouts after the engines have run. */
     static void tick(ServerLevel level, ServerSubLevel ship, Craft c) {
         long now = level.getGameTime();
         if (c.fuelTanks == null || now - c.fuelScanTick >= RESCAN) {
@@ -52,20 +56,12 @@ public final class Fuel {
             }
         }
         boolean free = c.freeFuel || !FlightConfig.FUEL_REQUIRED.get();
-        double use = c.fuelThisTick;
-        c.fuelThisTick = 0;
-        if (!free && use > 0) {
-            c.fuelDebt += use;
-            int want = (int) Math.floor(c.fuelDebt);
-            if (want > 0) c.fuelDebt -= drain(c.fuelTanks, want);
-            if (c.fuelDebt > 1000) c.fuelDebt = 1000; // ran dry mid-tick: don't owe it forever
-        }
         long[] ac = amount(c.fuelTanks);
         c.fuel = ac[0];
         c.fuelCapacity = ac[1];
-        c.hasFuel = free || c.fuel > 0;
-        c.deltaV = free ? Double.POSITIVE_INFINITY : deltaV(c.fuel, c.mass, c.fuelFactor);
-        if (!c.hasFuel) c.maxAccel = 0;
+        double remaining = c.fuel + c.fuelMeter.credit();
+        c.hasFuel = free || remaining > 0;
+        c.deltaV = free ? Double.POSITIVE_INFINITY : deltaV(remaining, c.mass, c.fuelFactor);
     }
 
     /** Delta-v (m/s) from mb of fuel for a ship of mass m and engines of this fuel use: mb x impulse per mB / m (the fuel weighs nothing). */

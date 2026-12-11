@@ -80,10 +80,18 @@ public class SkyTest {
         StringBuilder ph = new StringBuilder();
         for (int d = 0; d < 9; d++) ph.append(Celestial.moonPhase(d * 1200.0)).append(' ');
         System.out.println("     moon phase at each noon for 9 days: " + ph);
-        check(Celestial.siderealRotationRate() == 2 * Math.PI / 1200.0, "no year yet: sidereal rotation = one turn per 1200 s (the physics' rate)");
-        Celestial.yearSeconds = 20 * 1200.0;
-        check(Math.abs(2 * Math.PI / Celestial.siderealRotationRate() - 1142.857) < 0.01, String.format("with a 20-day year the sidereal day would be %.1f s", 2 * Math.PI / Celestial.siderealRotationRate()));
-        Celestial.yearSeconds = Double.POSITIVE_INFINITY;
+        double defaultYear = Celestial.yearSeconds;
+        check(defaultYear == 20 * 1200.0, "default year lasts 20 solar days");
+        check(Math.abs(2 * Math.PI / Celestial.siderealRotationRate() - 1142.857) < 0.01,
+                "default sidereal day lasts 1142.9 s");
+        try {
+            Celestial.yearSeconds = Double.POSITIVE_INFINITY;
+            check(Celestial.siderealRotationRate() == 2 * Math.PI / 1200.0,
+                    "without orbital motion the sidereal day equals the 1200 s solar day");
+        } finally {
+            Celestial.yearSeconds = defaultYear;
+        }
         System.out.println(fails == 0 ? "all passed" : fails + " FAILED");
+        if (fails > 0) System.exit(1);
     }
 }

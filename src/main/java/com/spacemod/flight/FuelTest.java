@@ -134,6 +134,12 @@ public final class FuelTest {
                     if (!(Math.abs(used - want) <= 0.15 * want + 5)) r.problems.add(String.format("burned %d mB, expected %.0f", used, want));
                     // empty the tank and try again
                     int out = Fuel.empty(c.fuelTanks);
+                    // Spend the last prepaid fraction before measuring a completely dry engine.
+                    double unit = FlightConfig.FUEL_IMPULSE.get();
+                    double expected = c.fuelMeter.credit() * unit;
+                    double paid = Fuel.takeImpulse(c, 2 * unit, 1.0);
+                    if (Math.abs(paid - expected) > 1e-9 || Fuel.takeImpulse(c, unit, 1.0) != 0)
+                        r.problems.add("the dry engine could not account for its final fraction of fuel");
                     // and stop it where it is: still climbing fast after the burn, air drag alone read as a push (Dec 11: 1.63 m/s^2)
                     Vector3d here = r.ship.logicalPose().position();
                     Flight.place(SubLevelPhysicsSystem.get(r.level), r.ship, new Vector3d(here.x, here.y, here.z), new Quaterniond(), new Vector3d());

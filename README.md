@@ -8,10 +8,11 @@
 | Java | 21 | Required by MC 1.21.1 |
 | Create | 6.0.10 | Latest release; the build Sable compiles against |
 | Sable | 2.0.6 | Physics engine behind Aeronautics |
+| Dimensional Sable | 1.1.0 | Required for ship transfers between dimensions |
 | Create Aeronautics | 1.3.3 (2026-11-20) | Latest release |
 | Curios | 9.6.1+1.21.1 | Required (Dec 11): suit, jetpack and boots slots |
 
-All versions live in `gradle.properties`.
+For manual installs, include `libs/dimensional_sable-1.1.0.jar` in the mods folder on both client and server. Gradle loads it automatically for development.
 
 ## First-time setup (Windows)
 1. Install **JDK 21** (e.g. Eclipse Temurin 21) and **IntelliJ IDEA Community**.
@@ -20,8 +21,6 @@ All versions live in `gradle.properties`.
    *Settings → Build Tools → Gradle → Gradle JVM* to 21.
 3. Run the **client** run config (or `gradlew.bat runClient` in a terminal).
 4. In a creative world: `/execute in spacemod:moon run tp @s 0 70 0` to visit the Moon.
-5. Check the Mods screen for Create Aeronautics' **modId** and add it as a required
-   dependency in `src/main/templates/META-INF/neoforge.mods.toml` (TODO left there).
 
 Build a jar with `gradlew.bat build` → `build/libs/spacemod-0.1.0.jar`.
 

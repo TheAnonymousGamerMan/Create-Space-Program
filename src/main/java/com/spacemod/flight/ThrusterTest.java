@@ -44,7 +44,7 @@ public final class ThrusterTest {
         ServerLevel level;
         ServerSubLevel pair, lone;
         BlockPos pairAt, loneAt;
-        int tick;
+        int tick, waitTicks;
         Kepler.State pairStart, loneStart;
         double startT;
         double sumAcc; // the expected acceleration summed over the firing, and how many ticks (Dec 10)
@@ -109,9 +109,11 @@ public final class ThrusterTest {
         Craft a = Flight.craft(r.pair), b = Flight.craft(r.lone);
         PlanetFrame pf = Flight.frame(r.level);
         if (a == null || b == null || pf == null) {
-            if (++r.tick > 200) finish(r, "the test ships never became spacecraft (no Flight Computer seen)");
+            if (++r.waitTicks > 200) finish(r, "the test ships never became spacecraft (no Flight Computer seen)");
             return;
         }
+        // These ships have no tanks. Enable thrust before guidance measures acceleration.
+        a.freeFuel = b.freeFuel = true;
         r.tick++;
         if (r.tick == REGISTER) {
             // what Flight sees
@@ -179,7 +181,6 @@ public final class ThrusterTest {
                 c.pendingTurn = D3.ZERO;
                 c.lastOmega = D3.ZERO;
                 c.throttle = 1.0;
-                c.freeFuel = true; // this measures the push, not fuel (test fuel does that)
             }
         } else if (r.tick == REGISTER + SETTLE) {
             r.pairStart = a.latest;
@@ -229,7 +230,7 @@ public final class ThrusterTest {
             BlockPos at = (BlockPos) o[1];
             if (s.isRemoved()) continue;
             Craft c = Flight.craft(s);
-            if (c != null) { c.throttle = 0; c.forcePhysics = false; }
+            if (c != null) { c.throttle = 0; c.forcePhysics = false; c.freeFuel = false; }
             Flight.place(SubLevelPhysicsSystem.get(r.level), s, new Vector3d(at.getX() + 0.5, at.getY() + 2.5, at.getZ() + 0.5), new Quaterniond(), new Vector3d());
         }
         if (abort != null) { say(r, "Thruster test stopped: " + abort); return; }

@@ -38,8 +38,6 @@ public final class CornerRender {
     /** This frame's world projection matrix. */
     public static final Matrix4f projMatrix = new Matrix4f();
     public static double camX, camY, camZ;
-    private static boolean smartCullSaved;
-    private static boolean overrodeSmartCull;
     private static double lastAngle = Double.NaN;
     /** Within this distance of the corner point the fan stops following the player's angle. */
     public static final double FREEZE = 2.5;
@@ -147,17 +145,6 @@ public final class CornerRender {
         }
         if (view != null) lastView = view;
         refreshVisibility(mc);
-        if (active && mc.smartCull) {
-            // section occlusion is worked out in client space, where bent land isn't
-            smartCullSaved = true;
-            overrodeSmartCull = true;
-            mc.smartCull = false;
-            mc.levelRenderer.needsUpdate();
-        } else if (!active && overrodeSmartCull) {
-            overrodeSmartCull = false;
-            mc.smartCull = smartCullSaved;
-            mc.levelRenderer.needsUpdate();
-        }
     }
 
     // ---- keeping vanilla's list of visible sections in step with the fan
@@ -353,8 +340,10 @@ public final class CornerRender {
     // footprint, but must still be curved and tested separately at their own Y.
     // The occlusion graph also asks from a worker thread.
     private static final class Columns {
+        final CornerFan.GridAngles angles = new CornerFan.GridAngles();
         CornerFan.View view;
         CornerFan profile;
+        CornerFan.Projection projection;
         final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<AABB> bounds =
                 new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>(1024);
     }
@@ -362,6 +351,16 @@ public final class CornerRender {
 
     @Nullable
     public static AABB drawnBox(CornerFan.View v, AABB box) {
+        AABB flat = columnFootprint(v, box);
+        if (flat == null || (flat.minY == box.minY && flat.maxY == box.maxY)) return flat;
+        if (flat.minX == box.minX && flat.maxX == box.maxX && flat.minZ == box.minZ && flat.maxZ == box.maxZ)
+            return box;
+        return new AABB(flat.minX, box.minY, flat.minZ, flat.maxX, box.maxY, flat.maxZ);
+    }
+
+    /** Only X/Z are valid for this lookup. The caller supplies the current section's Y range. */
+    @Nullable
+    public static AABB columnFootprint(CornerFan.View v, AABB box) {
         CornerFan profile = fan;
         if (box.maxX - box.minX != 16 || box.maxZ - box.minZ != 16
                 || box.minX % 16 != 0 || box.minZ % 16 != 0) return footprint(profile, v, box);
@@ -369,43 +368,47 @@ public final class CornerRender {
         // quadrant before sampling its vertices, including shared edge lines.
         if (CornerFan.inGap(v, box.minX + 8, box.minZ + 8)) return null;
         Columns cache = COLUMNS.get();
-        if (cache.view != v || cache.profile != profile) {
+        if ((cache.view != v && !v.equals(cache.view)) || cache.profile != profile) {
             cache.bounds.clear();
             cache.view = v;
             cache.profile = profile;
+            cache.projection = profile.new Projection(v, cache.angles);
         }
         long key = net.minecraft.world.level.ChunkPos.asLong((int) box.minX >> 4, (int) box.minZ >> 4);
         AABB flat = cache.bounds.get(key);
         if (flat == null) {
-            flat = footprint(profile, v, box);
+            flat = footprint(cache.projection, v, box);
             if (flat != null) cache.bounds.put(key, flat);
-            return flat;
         }
-        if (flat.minX == box.minX && flat.maxX == box.maxX && flat.minZ == box.minZ && flat.maxZ == box.maxZ)
-            return box;
-        return new AABB(flat.minX, box.minY, flat.minZ, flat.maxX, box.maxY, flat.maxZ);
+        return flat;
     }
 
     /** Sample a 5x5 grid and pad for the curve between samples. */
     @Nullable
     static AABB footprint(CornerFan fan, CornerFan.View v, AABB box) {
+        return footprint(fan.new Projection(v), v, box);
+    }
+
+    @Nullable
+    private static AABB footprint(CornerFan.Projection projection, CornerFan.View v, AABB box) {
         // fast path: all four corners in the player's undistorted sector (most sections), and
         // the box not reaching round the corner point
         boolean apexInside = box.minX <= v.apexX() && v.apexX() <= box.maxX && box.minZ <= v.apexZ() && v.apexZ() <= box.maxZ;
-        if (!apexInside && fan.turn(v, box.minX, box.minZ) == 0.0 && fan.turn(v, box.maxX, box.minZ) == 0.0
-                && fan.turn(v, box.minX, box.maxZ) == 0.0 && fan.turn(v, box.maxX, box.maxZ) == 0.0
+        if (!apexInside && projection.turn(box.minX, box.minZ) == 0.0 && projection.turn(box.maxX, box.minZ) == 0.0
+                && projection.turn(box.minX, box.maxZ) == 0.0 && projection.turn(box.maxX, box.maxZ) == 0.0
                 && !CornerFan.inGap(v, box.minX + 0.01, box.minZ + 0.01)) {
             return box;
         }
         double minX = Double.MAX_VALUE, minZ = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, maxZ = -Double.MAX_VALUE;
         boolean allGap = true;
+        double[] w = new double[2];
         for (int i = 0; i <= 4; i++) {
             for (int j = 0; j <= 4; j++) {
                 double x = box.minX + (box.maxX - box.minX) * i / 4.0, z = box.minZ + (box.maxZ - box.minZ) * j / 4.0;
                 // inset a little so boxes touching the gap's edge lines (sections next to it) count as in or out
                 double ix = x + (i == 0 ? 0.01 : i == 4 ? -0.01 : 0), iz = z + (j == 0 ? 0.01 : j == 4 ? -0.01 : 0);
                 allGap &= CornerFan.inGap(v, ix, iz);
-                double[] w = fan.warp(v, x, z);
+                projection.warp(x, z, w);
                 minX = Math.min(minX, w[0]);
                 maxX = Math.max(maxX, w[0]);
                 minZ = Math.min(minZ, w[1]);
@@ -416,9 +419,9 @@ public final class CornerRender {
         // Close to the corner one box can be swept round a large arc, which 9 samples miss:
         // there, use the whole circle the box can be turned around on.
         double cx = Math.max(box.minX, Math.min(v.apexX(), box.maxX)), cz = Math.max(box.minZ, Math.min(v.apexZ(), box.maxZ));
-        double far = 0;
-        for (double x : new double[]{box.minX, box.maxX}) for (double z : new double[]{box.minZ, box.maxZ}) far = Math.max(far, Math.hypot(x - v.apexX(), z - v.apexZ()));
         if (Math.hypot(cx - v.apexX(), cz - v.apexZ()) < 2.5 * Math.max(box.maxX - box.minX, box.maxZ - box.minZ)) {
+            double far = Math.hypot(Math.max(Math.abs(box.minX - v.apexX()), Math.abs(box.maxX - v.apexX())),
+                    Math.max(Math.abs(box.minZ - v.apexZ()), Math.abs(box.maxZ - v.apexZ())));
             return new AABB(v.apexX() - far, box.minY, v.apexZ() - far, v.apexX() + far, box.maxY, v.apexZ() + far);
         }
         double pad = 0.15 * Math.max(box.maxX - box.minX, box.maxZ - box.minZ) + 2.0;

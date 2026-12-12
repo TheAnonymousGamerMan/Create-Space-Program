@@ -3,7 +3,7 @@ package com.spacemod.weather;
 import java.util.List;
 
 /**
- * Made-up observations written as METAR lines and read back (/spacemod test metar): wind,
+ * Made-up observations written as METAR lines and read back (/csp test metar): wind,
  * visibility, sky, temperature and dewpoint, pressure and thunder must survive the round trip, and
  * each case must be put into words.
  */

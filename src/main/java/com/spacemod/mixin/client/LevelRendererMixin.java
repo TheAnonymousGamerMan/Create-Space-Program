@@ -1,12 +1,22 @@
 package com.spacemod.mixin.client;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.spacemod.client.corner.ColumnLighting;
+import com.spacemod.client.MousePacing;
+import com.spacemod.client.corner.TerrainSections;
+import com.spacemod.client.corner.TerrainLayers;
+import net.minecraft.client.renderer.RenderType;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import com.spacemod.client.corner.CornerRender;
 import com.spacemod.client.corner.FanUniforms;
 import com.spacemod.seam.ChunkBudget;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher.RenderSection;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import net.minecraft.world.level.lighting.LevelLightEngine;
 import java.util.Iterator;
 import java.util.List;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -17,6 +27,7 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -24,11 +35,89 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Works out the corner fan for this frame; only draws inside renderLevel are bent. */
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererMixin {
+    @Unique
+    private final TerrainLayers<RenderSection> spacemod$terrain = new TerrainLayers<>();
+    @Unique
+    private final TerrainSections<RenderSection> spacemod$dirty = new TerrainSections<>();
+    @Unique
+    private final ColumnLighting spacemod$lighting = new ColumnLighting();
 
     @Inject(method = "renderLevel", at = @At("HEAD"))
     private void spacemod$fanBegin(DeltaTracker deltaTracker, boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer,
                                    LightTexture lightTexture, Matrix4f frustumMatrix, Matrix4f projectionMatrix, CallbackInfo ci) {
+        spacemod$terrain.clear();
         CornerRender.beginFrame(camera, frustumMatrix, projectionMatrix);
+    }
+
+    @Inject(method = "setupRender", at = @At("HEAD"))
+    private void spacemod$beginVisibility(CallbackInfo ci) {
+        MousePacing.Phase.VISIBILITY.begin();
+    }
+
+    @Inject(method = "setupRender", at = @At("RETURN"))
+    private void spacemod$endVisibility(CallbackInfo ci) {
+        MousePacing.Phase.VISIBILITY.end();
+    }
+
+    @Inject(method = "compileSections", at = @At("HEAD"))
+    private void spacemod$beginCompile(CallbackInfo ci) {
+        spacemod$lighting.reset();
+        MousePacing.Phase.COMPILE.begin();
+    }
+
+    @WrapOperation(method = "compileSections", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/level/lighting/LevelLightEngine;lightOnInSection(Lnet/minecraft/core/SectionPos;)Z"))
+    private boolean spacemod$columnReady(LevelLightEngine engine, SectionPos pos, Operation<Boolean> original) {
+        // A custom engine may distinguish Y levels. Leave its checks unchanged.
+        if (!CornerRender.active || !CornerRender.inLevel || engine.getClass() != LevelLightEngine.class)
+            return original.call(engine, pos);
+        byte status = spacemod$lighting.lookup(engine, pos.x(), pos.z());
+        if (status != ColumnLighting.UNKNOWN) return status == ColumnLighting.READY;
+        boolean ready = original.call(engine, pos);
+        spacemod$lighting.store(pos.x(), pos.z(), ready);
+        return ready;
+    }
+
+    // Vanilla constructs SectionPos before checking isDirty. Limit that work to
+    // rebuild candidates, retaining the vanilla light check and edit priority.
+    @ModifyExpressionValue(method = "compileSections", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/renderer/LevelRenderer;visibleSections:Lit/unimi/dsi/fastutil/objects/ObjectArrayList;"))
+    private ObjectArrayList<RenderSection> spacemod$dirtySections(ObjectArrayList<RenderSection> visible) {
+        if (!CornerRender.active || !CornerRender.inLevel) return visible;
+        spacemod$dirty.collect(visible, RenderSection::isDirty);
+        MousePacing.compileCandidates(visible.size(), spacemod$dirty.drawList().size());
+        return spacemod$dirty.drawList();
+    }
+
+    @Inject(method = "compileSections", at = @At("RETURN"))
+    private void spacemod$endCompile(CallbackInfo ci) {
+        MousePacing.lightChecks(spacemod$lighting.checks(), spacemod$lighting.hits());
+        spacemod$lighting.reset();
+        spacemod$dirty.clear();
+        MousePacing.Phase.COMPILE.end();
+    }
+
+    @Inject(method = "renderSectionLayer", at = @At("HEAD"))
+    private void spacemod$beginTerrain(CallbackInfo ci) {
+        MousePacing.Phase.TERRAIN.begin();
+    }
+
+    @Inject(method = "renderSectionLayer", at = @At("RETURN"))
+    private void spacemod$endTerrain(CallbackInfo ci) {
+        MousePacing.Phase.TERRAIN.end();
+    }
+
+    // Corner rendering can reach empty sections. Filter once after uploads,
+    // only for layer draws. Block entities still use the original list.
+    @ModifyExpressionValue(method = "renderSectionLayer", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/renderer/LevelRenderer;visibleSections:Lit/unimi/dsi/fastutil/objects/ObjectArrayList;"))
+    private ObjectArrayList<RenderSection> spacemod$terrainSections(ObjectArrayList<RenderSection> visible, RenderType layer) {
+        if (!CornerRender.active || !CornerRender.inLevel) return visible;
+        if (!spacemod$terrain.matches(visible)) {
+            spacemod$terrain.collect(visible, RenderSection::getCompiled);
+            MousePacing.terrainSections(visible.size(), spacemod$terrain.drawable(), spacemod$terrain.forwardEntries());
+        }
+        return spacemod$terrain.forLayer(layer);
     }
 
     @ModifyExpressionValue(method = "renderSectionLayer", at = @At(value = "INVOKE",
@@ -63,6 +152,7 @@ public abstract class LevelRendererMixin {
 
     @Inject(method = "renderLevel", at = @At("RETURN"))
     private void spacemod$fanEnd(CallbackInfo ci) {
+        spacemod$terrain.clear();
         CornerRender.endFrame();
     }
 

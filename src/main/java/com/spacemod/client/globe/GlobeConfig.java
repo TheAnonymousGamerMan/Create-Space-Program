@@ -49,7 +49,7 @@ public final class GlobeConfig {
         FADE_END_Y = b.comment("... and is fully opaque from this camera Y.").defineInRange("fadeEndY", 200, -64, 4000);
         APPROXIMATE_DESATURATION = b.comment(
                         "How much less saturated terrain taken from the world generator (not yet seen by you) is drawn than",
-                        "terrain from your explored map (0 = same, 1 = grey). /spacemod globe mark tints it strongly instead.")
+                        "terrain from your explored map (0 = same, 1 = grey). /csp globe mark tints it strongly instead.")
                 .defineInRange("approximateDesaturation", 0.3, 0.0, 1.0);
         NIGHT_LIGHT = b.comment("Brightness of the night side (0 = black, 1 = no shading).").defineInRange("nightLight", 0.12, 0.0, 1.0);
         PUSH_FOG = b.comment("While the globe shows, push terrain fog out so the land below you isn't covered by fog colour.")

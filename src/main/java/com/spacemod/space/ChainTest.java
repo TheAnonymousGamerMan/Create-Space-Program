@@ -16,7 +16,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import java.util.List;
 
 /**
- * /spacemod test chain (Dec 10): all-in-one plans from Saturn to Miranda, Ariel and Triton, which
+ * /csp test chain (Dec 10): all-in-one plans from Saturn to Miranda, Ariel and Triton, which
  * used to fail after the capture. Each goes as in the game: the plan to the giant, flown exactly;
  * out round the Sun the automatic course correction (TimeWarp.Cruise), flown; the arrival at the
  * giant; the capture chosen there (Onward.choose); and the plan on to the moon, which must be found.
@@ -30,7 +30,7 @@ public final class ChainTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("chain").executes(ChainTest::run))));
     }

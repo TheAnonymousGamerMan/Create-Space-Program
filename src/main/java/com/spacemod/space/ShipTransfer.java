@@ -123,6 +123,10 @@ public final class ShipTransfer {
             for (SubLevel s : toContainer.getAllSubLevels()) {
                 Vector3d[] want = vel.get(s.getUniqueId());
                 if (want == null || s.isRemoved() || !(s instanceof ServerSubLevel ss)) continue;
+                // Sable's first tracking packet includes both poses. No part
+                // of the first interpolation segment belongs in the old level.
+                if (from != to && ss.lastPose() instanceof dev.ryanhcode.sable.companion.math.Pose3d previous)
+                    previous.set(ss.logicalPose());
                 found++;
                 Vector3d lin = toSys.getPipeline().getLinearVelocity(ss, new Vector3d());
                 Vector3d ang = toSys.getPipeline().getAngularVelocity(ss, new Vector3d());

@@ -39,12 +39,12 @@ import java.util.Set;
 /**
  * Night tests under the local Sun (Nov 29), both run in one go where you stand:
  *
- *  /spacemod test bed: a bed 4 blocks east and a simulated survival player beside it, who tries to
+ *  /csp test bed: a bed 4 blocks east and a simulated survival player beside it, who tries to
  *  sleep with no monster around and then with a still zombie 4 blocks away. Under the local night
  *  the first must sleep and the second must get "monsters nearby"; under the local day both must
  *  get "you can only sleep at night". Everything is removed after.
  *
- *  /spacemod test phantom [tries]: your time since rest is set to about 100 days, the game's own
+ *  /csp test phantom [tries]: your time since rest is set to about 100 days, the game's own
  *  phantom spawner is run [tries] times (default 20), and the phantoms near you are counted, then
  *  removed and your time since rest put back. Under the local night (darkening 5 or more), open to
  *  the sky, at least one must come; under the local day none may.
@@ -54,7 +54,7 @@ public final class NightTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("test").requires(s -> s.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("test").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("bed").executes(NightTest::bed))
                 .then(Commands.literal("phantom").executes(c -> phantom(c, 20))
                         .then(Commands.argument("tries", IntegerArgumentType.integer(1, 200))

@@ -24,8 +24,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod weather ...: the local weather, forcing it, freezing the simulation; and
- * /spacemod test weather (see test()).
+ * /csp weather ...: the local weather, forcing it, freezing the simulation; and
+ * /csp test weather (see test()).
  */
 public final class WeatherCommand {
     private WeatherCommand() {}
@@ -39,7 +39,7 @@ public final class WeatherCommand {
                         .executes(c -> force(c, DoubleArgumentType.getDouble(c, "radius"), -1))
                         .then(Commands.argument("minutes", DoubleArgumentType.doubleArg(0.1, 1440))
                                 .executes(c -> force(c, DoubleArgumentType.getDouble(c, "radius"), DoubleArgumentType.getDouble(c, "minutes")))));
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("weather")
                         .executes(WeatherCommand::info)
                         .then(Commands.literal("here").requires(s -> s.hasPermission(2)).then(kind))
@@ -105,7 +105,7 @@ public final class WeatherCommand {
         if (minutes <= 0) minutes = WeatherConfig.FORCED_MINUTES.get();
         Vec3 at = src.getPosition();
         int id = w.force(kind, at.x, at.z, radius, minutes);
-        say(src, String.format("Forced %s around you (radius %.0f blocks, %.1f real minutes, #%d). It drifts with the wind; /spacemod weather unforce ends it.", kind, radius, minutes, id));
+        say(src, String.format("Forced %s around you (radius %.0f blocks, %.1f real minutes, #%d). It drifts with the wind; /csp weather unforce ends it.", kind, radius, minutes, id));
         return 1;
     }
 
@@ -115,7 +115,7 @@ public final class WeatherCommand {
         if (w == null) return 0;
         switch (what) {
             case "unforce" -> { w.unforce(); say(src, "Forced weather removed."); }
-            case "freeze" -> { w.frozen = true; WeatherData.get(w.level).setDirty(); say(src, "Weather frozen (no steps until /spacemod weather resume; /spacemod weather step advances by hand)."); }
+            case "freeze" -> { w.frozen = true; WeatherData.get(w.level).setDirty(); say(src, "Weather frozen (no steps until /csp weather resume; /csp weather step advances by hand)."); }
             case "resume" -> { w.frozen = false; WeatherData.get(w.level).setDirty(); say(src, "Weather running again."); }
             case "step" -> { w.manualSteps += n; say(src, n + " step(s) of " + String.format("%.2f", WeatherConfig.STEP_TICKS.get() / 1000.0) + " weather hours queued."); }
             case "reset" -> { w.reset(); say(src, "Weather started afresh."); }
@@ -142,7 +142,7 @@ public final class WeatherCommand {
     private static Run run;
 
     /**
-     * /spacemod test weather:
+     * /csp test weather:
      *  1. grid: true cell areas sum to the sphere; every side shared both ways; 24 corner cells;
      *     gradient of a linear field at face edges and corners; interpolation continuous across
      *     every edge and corner;
@@ -250,7 +250,7 @@ public final class WeatherCommand {
     }
 
     /**
-     * /spacemod test weather multiplayer [teleport]: you and another real player (e.g. Dev2) on the
+     * /csp test weather multiplayer [teleport]: you and another real player (e.g. Dev2) on the
      * same planet, far enough apart. A storm is forced over you and clear sky over them; after the
      * next step, and ~7 s for both games to blend it in, each game is asked what it shows at its
      * player: its own local weather, the sky's rain and thunder, the rain strength drawn and the rain
@@ -311,7 +311,7 @@ public final class WeatherCommand {
     private static void multiTick(Run r) {
         if (r.probeTick < 0) {
             if (r.w.stepsDone <= r.startSteps) {
-                if (r.ticks > 400) { r.problems.add("no weather step came within 20 s (frozen? /spacemod weather resume)"); finish(r); }
+                if (r.ticks > 400) { r.problems.add("no weather step came within 20 s (frozen? /csp weather resume)"); finish(r); }
                 return;
             }
             r.probeTick = r.ticks + 140; // the games blend a new snapshot over one step (5 s) and ease the sky over ~1 s
@@ -366,7 +366,7 @@ public final class WeatherCommand {
         if (r.multi) { multiTick(r); return; }
         // a step applied after the forcing, and the bot's chunks loaded for the open-sky check
         if (r.w.stepsDone <= r.startSteps + 0 || r.ticks < 60) {
-            if (r.ticks > 400) { r.problems.add("no weather step came within 20 s (frozen? /spacemod weather resume)"); finish(r); }
+            if (r.ticks > 400) { r.problems.add("no weather step came within 20 s (frozen? /csp weather resume)"); finish(r); }
             return;
         }
         ServerLevel level = r.player.serverLevel();

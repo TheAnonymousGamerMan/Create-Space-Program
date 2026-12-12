@@ -13,7 +13,7 @@ import java.util.TreeMap;
 import java.util.function.DoubleFunction;
 
 /**
- * The checks behind /spacemod test weather fronts that run on copies of the simulation (never the
+ * The checks behind /csp test weather fronts that run on copies of the simulation (never the
  * live state or its random numbers), so they can run in the background:
  * <ol>
  * <li>each kind forced through a point (cold, warm, stationary) for 3 weather hours: the air-mass

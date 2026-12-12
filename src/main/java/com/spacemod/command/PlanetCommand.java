@@ -32,7 +32,7 @@ public final class PlanetCommand {
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("spacemod").then(Commands.literal("planet")
+        dispatcher.register(Commands.literal("csp").then(Commands.literal("planet")
                 .then(Commands.literal("info").executes(PlanetCommand::info))
                 .then(Commands.literal("where").executes(PlanetCommand::where))
                 .then(Commands.literal("tp")

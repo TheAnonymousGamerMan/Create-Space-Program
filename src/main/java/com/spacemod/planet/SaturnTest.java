@@ -25,7 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test saturn (Dec 6): Saturn, its rings, Titan and Enceladus.
+ * /csp test saturn (Dec 6): Saturn, its rings, Titan and Enceladus.
  *  - Saturn: smaller and lighter than Jupiter, beyond it with the two spheres of influence apart,
  *    its axis tilted 26.7 degrees, no dimension (orbit only) with the gas giants' air and push-back,
  *    its cloud colours (pale bands, the darker polar hexagon), the planner to it from the Overworld.
@@ -44,7 +44,7 @@ public final class SaturnTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("saturn").executes(SaturnTest::run))));
     }

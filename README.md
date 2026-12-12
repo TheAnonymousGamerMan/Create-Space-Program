@@ -1,13 +1,19 @@
-# Space Mod — KSP-style planets for Create Aeronautics
+# Create Space Program — KSP-style planets for Create Aeronautics
 
 Explore round worlds, build ships with Create Aeronautics, and plan orbital maneuvers
-and transfers. Space Mod 0.1.0 uses **Minecraft Java 1.21.1**, **NeoForge 21.1.267**
+and transfers. Create Space Program 0.1.0 uses **Minecraft Java 1.21.1**, **NeoForge 21.1.267**
 and **Java 21**. These versions match the December 11, 2026 development setup.
+
+Use `/csp` or `/csp help` for the command menu. The previous `/spacemod`
+prefix remains available for existing commands and scripts. The NeoForge mod ID,
+resource namespace and saved data still use `spacemod` for world compatibility.
 
 ## Installation
 
-Put Space Mod and these five NeoForge mods in the `mods/` directory on **both the
+Put Create Space Program and these five NeoForge mods in the `mods/` directory on **both the
 client and server**. Use matching versions on both sides.
+When upgrading, replace the old `spacemod-*.jar` with the new
+`create-space-program-*.jar`. Keep only one copy installed.
 
 | Required mod | Tested version | Purpose |
 |---|---|---|
@@ -39,27 +45,35 @@ Run each command separately in PowerShell from the project root.
 .\gradlew.bat runClient
 ```
 
-The build produces `build/libs/spacemod-0.1.0.jar`. Use the file matching
+The build produces `build/libs/create-space-program-0.1.0.jar`. Use the file matching
 `mod_version` if older builds remain. The GameTest server exits after the suite.
 Close the development client before starting GameTests because both use `run/`.
 The dedicated development server uses `run-server/`.
+Standalone Gradle launches of `runClient` and `runClient2` use separate build
+outputs under `.gradle/spacemod-runClient` and `.gradle/spacemod-runClient2`.
+This lets the game load classes on demand during a separate `build`. Restart
+the client to test source changes. IDE launches and combined Gradle tasks
+still use the normal output directory.
 
 ## In-game checks
 
 Use a disposable round Overworld with cheats enabled. Wait for each test to finish.
-Use `/spacemod help` for the command list.
+Use `/csp help` for the command list.
 
 | Command | What to check |
 |---|---|
-| `/spacemod planet where` | Confirm your position before moving. |
-| `/spacemod test sky` | Check sky rendering and missing or remapped chunks at face changes. |
-| `/spacemod test corners 0` | Tour one corner from three faces. Omit the number for all eight. The tour teleports you, takes screenshots and finishes in Creative mode. |
-| `/spacemod test chunks` | Check server loading at local orbital speed, 300 m up. |
-| `/spacemod test chunks 150 300` | Repeat at 150 m/s. The route must fit five seconds of flight on one face. Reduce speed or face diagonally across the centre if the route is too short. |
-| `/spacemod test gear` | Check equipment detection in Curios and armor slots. |
-| `/spacemod test autoburn` | Exercise the automatic 6 m/s maneuver. |
-| `/spacemod test mappath` | Check predicted orbit paths across spheres of influence. |
-| `/spacemod test chain` | Check chained transfers to the outer moons and the Pluto return route. |
+| `/csp planet where` | Confirm your position before moving. |
+| `/csp test sky` | Check sky rendering and missing or remapped chunks at face changes. |
+| `/csp test clouds` | Check weather density and rendering. Look along the corner from both sides to check the join in the near and distant clouds. |
+| `/csp test handoff` | Launch a test rocket, check the climb into space and return, then inspect rider positions and client drift. Use `/csp test stop` to release the ship. |
+| `/csp test corners 0` | Tour one corner from three faces. Omit the number for all eight. The tour teleports you, takes screenshots and finishes in Creative mode. |
+| `/csp test chunks` | Check server loading at local orbital speed, 300 m up. |
+| `/csp test chunks 80 100` | After sustained fast travel, fly the test bot at 80 m/s, 100 m above sea level. Check nearby holes after the three-second warmup and compare the unload queue with a fresh run. |
+| `/csp test chunks 150 300` | Repeat at 150 m/s. The route must fit five seconds of flight on one face. Reduce speed or face diagonally across the centre if the route is too short. |
+| `/csp test gear` | Check equipment detection in Curios and armor slots. |
+| `/csp test autoburn` | Exercise the automatic 6 m/s maneuver. |
+| `/csp test mappath` | Check predicted orbit paths across spheres of influence. |
+| `/csp test chain` | Check chained transfers to the outer moons and the Pluto return route. |
 
 Map path and chain tests run in the background. Wait for the final chat result
 before starting the other test. Both share a pool capped at eight workers.
@@ -123,7 +137,7 @@ sizes scale every number by size / 16,384. In the X/Z plane (north = -Z):
   are icy.
 - **Lat/long:** F3 screen, compass HUD, `/planet info`, `/planet where` (shows the face),
   `/planet tp <lat> <lon>`.
-- **Maps** (keys rebindable under Controls > Space Mod):
+- **Maps** (keys rebindable under Controls > Create Space Program):
   - **Minimap** (top right; **N** toggles, **B** zooms 1/2/4/8/16 blocks per pixel): true north
     is always up, the arrow shows which way you face. Beyond your loaded chunks it shows what you
     have explored. Hidden while F3 is open.
@@ -134,7 +148,10 @@ sizes scale every number by size / 16,384. In the X/Z plane (north = -Z):
   - **Debug lines** (**,**): cube face edges on both maps and the corner seam (red) on the
     minimap, for testing.
   - **Exploration is remembered** in real planet coordinates as PNG tiles under
-    `.minecraft/spacemod_maps/<world>/<dimension>/`.
+    `.minecraft/spacemod_maps/<world>/<dimension>/`. Every 30 seconds, the client
+    queues changed tiles, copying at most one image per tick. A background worker
+    encodes and writes those snapshots. Closing the map store waits for the active
+    write and saves any remaining edits before releasing the images.
   - Round planets, including the Moon, support the world map. Flat dimensions get the live minimap only.
 - **F3 on a round planet:** your real position and true heading are at the top; the client
   X/Y/Z, block, chunk and facing lines are moved to the bottom ("Client view"), since they are
@@ -196,7 +213,9 @@ as one continuous fan. There is no fourth quadrant, no duplicated land and no cu
   particles) are patched as they compile (also when Veil recompiles them) to turn each vertex
   around the corner, and to drop the client's duplicate quadrant. Only plain world draws are
   bent (GUI, held items and anything with its own transform are not). Culling tests where things
-  are drawn; occlusion culling is off near a corner. The client world, collision and the server
+  are drawn. Near a corner the section graph skips the interior of the hidden duplicate
+  quadrant and stops at sealed exits. It keeps sideways paths, the seam edges, the
+  camera neighborhood and uncompiled sections open. The client world, collision and the server
   are unchanged.
 - **Picking:** the crosshair ray is followed through the bend, so you target the block or mob
   you see (only differs within about 6 blocks of a corner).
@@ -230,7 +249,7 @@ from you through the corner (seen end-on). It turns with you in 7.5-degree steps
   camera stay continuous, and the decision is deterministic, including exactly on an edge or
   the corner point.
 - **Blocks:** mining or placing changes the one real block, and every place it is drawn updates.
-- **Tour test:** `/spacemod test corners [0-7]` (singleplayer, cheats) visits each corner from all
+- **Tour test:** `/csp test corners [0-7]` (singleplayer, cheats) visits each corner from all
   three faces: looks around 360 degrees at 6.5 and 2 blocks, looks down from above (also with the
   fan off, for comparison) and walks in from 30 blocks through the corner into both other faces.
   Screenshots go to `screenshots/cornertour/`; `[corner tour]` log lines report real-position
@@ -373,11 +392,11 @@ from you through the corner (seen end-on). It turns with you in 7.5-degree steps
 
 KSP-style orbits around a round planet, for Sable ships that carry a **Flight Computer**.
 
-**Try it:** `/spacemod testship` (op) builds and assembles a small rocket in front of you
+**Try it:** `/csp testship` (op) builds and assembles a small rocket in front of you
 (an iron Thruster, gimballed, under a 3 x 3 iron deck, Create seat, Flight Computer; the drag,
 auto burn, docking and hand-off tests build the same one). Sit in the seat:
 R / F throttle up / down, Z full, X cut, W / S pitch, A / D yaw, Q / E roll, O orbit map.
-`/spacemod orbit` prints the orbit of the ship you're on; `/spacemod orbit circular <altitude>`
+`/csp orbit` prints the orbit of the ship you're on; `/csp orbit circular <altitude>`
 (op) puts it straight into a circular orbit, heading east.
 
 **Units and scale.** 1 block = 1 m, 1 tick = 1/20 s; orbital time is the world's game time (it
@@ -430,9 +449,10 @@ the build limit (Y 320).
   Thruster burns about 2,700 mB a second, ten times less in space (it burns by the push it gives). The
   HUD shows a FUEL bar in the right column (under the orbit / maneuver lines) with the delta-v left
   and the mB in the tanks (fuel x impulse per mB / mass), and the maneuver panel warns when a node needs more delta-v than is left. An
-  empty tank stops the engines and their flame (even with the throttle still up). The test rocket (`ship build`) has a Create Fluid Tank behind the
-  seat that fills itself: about 220 m/s of delta-v. `/spacemod ship fuel` (op) fills every tank on
-  your ship. `fuelRequired = false` (server config) turns fuel off. `/spacemod test fuel` checks the
+  empty tank stops the engines and their flame (even with the throttle still up). `/csp ship build`
+  places a Create Creative Fluid Tank behind the seat and sets it to supply unlimited Rocket Fuel.
+  Automated fuel tests still use a standard tank. `/csp ship fuel` (op) fills every tank on
+  your ship. `fuelRequired = false` (server config) turns fuel off. `/csp test fuel` checks the
   fluid, bucket and recipe, the readouts, the amount burned and that an empty tank stops the engine.
 - **Weather Radar dish** (Dec 11): a white curved dish (middle panel, side panels set forward, top and
   bottom lips) with a grey back, drawn like Create's own turning parts (a Flywheel `PartialModel` through
@@ -457,7 +477,7 @@ the build limit (Y 320).
   turns at 0.63 alone and reaches the cap with one wheel; `test wheels` PASSED Dec 11: 0.68 and
   1.62 measured against 0.63 and 1.50). Holds brake in time with what the wheels give. No
   power needed; any side up. Recipe: a shaft, 2 iron sheets, a large cogwheel and an andesite casing
-  (nothing from the Nether; a Flight Computer takes one). `/spacemod test wheels` rolls a plain test rocket and one with 2 wheels from rest and checks
+  (nothing from the Nether; a Flight Computer takes one). `/csp test wheels` rolls a plain test rocket and one with 2 wheels from rest and checks
   each turns at its expected rate.
 - **Thruster** (Dec 2): a Thruster Top on a Thruster Base is one engine, nozzle down, 2 engine
   units (iron). **Gimbal (Dec 10):** whenever you steer (firing or not, as in KSP), the base's bell swings up to 6° (at 40°/s)
@@ -523,7 +543,7 @@ them; the view moves a row at a time (largest rebuild 38-58 chunks, worst tick u
 its pilot, who is not counted as inside it). Diagnostics: `[ticks]`, `[view]`, `[frames]`, `[seat]`.
 
 The early flight estimates above use a simulation of Sable's integrator. For an
-in-game check, use the flight tests listed by `/spacemod test`.
+in-game check, use the flight tests listed by `/csp test`.
 
 **Altitude references (one rule everywhere).** Every threshold is a world Y of the ship's centre
 (Sable's pose position), the same quantity Sable's air pressure uses:
@@ -545,10 +565,10 @@ spacecraft: last position, status (loaded / unloaded), the chunk Sable holds it 
 if it was coasting. Updated every second while loaded, when it goes on or off rails, and when
 Sable unloads it (`HoldingChunkMapMixin` on `moveToUnloaded`). After a restart, ships that were
 loaded count as unloaded under their last chunk.
-- `/spacemod ships`: the list.
-- `/spacemod ship locate <id>`: for an unloaded coasting ship, where its orbit has taken it now
+- `/csp ships`: the list.
+- `/csp ship locate <id>`: for an unloaded coasting ship, where its orbit has taken it now
   (or where it met sea level).
-- `/spacemod ship recover <id>` (op): short-lived tickets (30 s, radius 2) on the chunk(s) Sable
+- `/csp ship recover <id>` (op): short-lived tickets (30 s, radius 2) on the chunk(s) Sable
   holds it in wake it, and it is set down 8 blocks in front of you, stopped, engines off. Only
   those chunks load; nothing along its route.
 
@@ -577,7 +597,7 @@ view and whether their vanilla tickets are suppressed; compare runs with the con
 - Face textures (`client/globe/GlobeClient`): explored texels use the real map (`MapStore`
   overview, 1 px per chunk); the rest are coloured from the survey (water by depth, ice/snow,
   sand, badlands, grass/forest by biome colour, rock by height, hill shading) and drawn slightly
-  desaturated: approximate, but from the real generator. `/spacemod globe mark` tints them.
+  desaturated: approximate, but from the real generator. `/csp globe mark` tints them.
   Painted a few rows per tick (2 ms budget) on the client thread.
 - Rendering (`client/globe/GlobeRenderer`, `planet/GlobeFrame`): cube-sphere mesh from the same
   face geometry (edge and corner vertices shared exactly: no cracks), centre straight below the
@@ -614,7 +634,7 @@ view and whether their vanilla tickets are suppressed; compare runs with the con
   light-level darkening follow the local sun; `LocalSkyRenderer` replaces the overworld sky on
   round planets (sun and moon at their true azimuth/elevation, sunset glow under the sun, stars
   fixed in space turning with the planet and visible by day above the atmosphere, sky fading to
-  black above the build limit). `/spacemod sky` shows the numbers; `/spacemod sky offset <h>`
+  black above the build limit). `/csp sky` shows the numbers; `/csp sky offset <h>`
   shifts the visual clock for testing. Config `localSky` in spacemod-globe-client.toml.
 - Offline (`tools/orbit-tests/SkyTest.java`, `sky-last-run.txt`): subsolar point 90 deg, opposite
   side -90 deg, sunrise/sunset 90 deg either side with the right morning/evening, noon elevation
@@ -626,7 +646,7 @@ view and whether their vanilla tickets are suppressed; compare runs with the con
   global clock directly may disagree with the local sky. The visual clock offset
   affects only the client.
 
-**Pregeneration** (`/spacemod pregen start [parallel]`, op; `status`, `stop`, `restart`): generates
+**Pregeneration** (`/csp pregen start [parallel]`, op; `status`, `stop`, `restart`): generates
 every real face chunk of the planet you're on (6 x (circumference/64)^2: 24,576 chunks at 4,096, 393,216 at
 16,384), skipping the unused gap areas of the flat layout. Automatic generation is enabled by
 default with `autoPregen = true` and `pregenParallel = 24`. Each chunk is held by a `spacemod_pregen` ticket until it is generated, then released to save and unload.
@@ -643,7 +663,7 @@ Afterwards a ship crossing the world only reads chunks from disk.
   change); a summary every 200 ticks.
 - `[flight] off rails` lines give each rails session's length, edge teleports, worst distance
   from the exact orbit and attitude drift.
-- `/spacemod orbit cycle <ticks> <n>` (op) alternately forces physics mode and allows rails,
+- `/csp orbit cycle <ticks> <n>` (op) alternately forces physics mode and allows rails,
   n times, for repeated switch tests.
 
 **Limits of this milestone**:
@@ -827,8 +847,8 @@ The solar system section describes the controller and its cutoff tolerance.
 ## Solar system and spaceflight (Nov 28 – Dec 6)
 Everything below runs on patched conics: each body has a circular orbit, a sphere of influence
 (SOI = a·(m/M)^0.4, checked for overlaps) and a gravity GM = g·R². Sizes scale with the world size
-chosen at creation (the numbers below are for the 4096 test world unless noted). `/spacemod help`
-lists every command; each feature has a `/spacemod test ...` that reports PASSED or the problems.
+chosen at creation (the numbers below are for the 4096 test world unless noted). `/csp help`
+lists every command; each feature has a `/csp test ...` that reports PASSED or the problems.
 
 ### Bodies
 | Body | Goes round | World | Gravity | Notes |
@@ -863,13 +883,13 @@ Round worlds are pregenerated in the background (`planet/Pregen`).
 - **Hand-off:** climbing past the hand-off height (600 m; 300 m on airless moons) moves the ship
   into the shared `spacemod:space` dimension, into a free-falling "bubble" frame; coming down
   through it moves it back (`space/HandOff`, `space/SpaceBubbles`). Ships, players on EVA and
-  items keep their exact motion. Dec 11: your game no longer draws the ship frozen kilometres off
-  after a hand-off (its snapshot buffer held a pose from before the move, and once the ship came to
-  rest it was extrapolated to new + (new − old)); a snapshot more than 200 m from the last one now
-  counts as a teleport and drops the older ones (`mixin/client/SnapshotInterpolatorMixin`).
-- **Time warp** (`[` `]` `\`, or `/spacemod warp`): your ship's own clock, in space only; it stops
+  items carry their motion across the boundary. The server starts the ship's position history
+  in the destination dimension. A jump over 200 m resets the client's interpolated pose so
+  a ship that immediately comes to rest can still appear at the destination. The old level
+  stops sending tracking removals to riders who already changed dimensions.
+- **Time warp** (`[` `]` `\`, or `/csp warp`): your ship's own clock, in space only; it stops
   at maneuver nodes, SOI changes and on the way down to a hand-off.
-- **Planner** (`/spacemod plan <body>` or the map's Plan buttons): sets a maneuver node for a
+- **Planner** (`/csp plan <body>` or the map's Plan buttons): sets a maneuver node for a
   transfer, with the arrival periapsis you ask for. Works from planets, moons (to a sibling moon or
   down to their own planet) and from round the Sun.
 - **All in one:** planning to another planet's moon (Mars → Io, Overworld → Titan) goes to that
@@ -943,7 +963,7 @@ Round worlds are pregenerated in the background (`planet/Pregen`).
   The start rounds to the nearest server tick. The final pulse can go below 2% throttle to
   avoid overshooting, allowing for drag that helped on the previous tick. If it overshoots,
   the ship turns to correct the remaining velocity until the error is within 0.02 m/s.
-  Run `/spacemod test autoburn` to check a 6 m/s upward maneuver.
+  Run `/csp test autoburn` to check a 6 m/s upward maneuver.
 
 ### Gravity on foot (Dec 8)
 - **Near the ground** every round world gives its full surface gravity up to 48 blocks above the
@@ -991,7 +1011,7 @@ rings are sampled on each ring, `GasGiant.ringSamples`, so they show at a hundre
   rings has a soft edge.
 - **Sky** (`client/sky/LocalSkyRenderer`): the true-size Sun, the other bodies, the gas giants with
   exact geometry (and the rings with their shadows), and air that fades to black as you climb.
-  Titan's haze lets space show through. `/spacemod sky` ends with how the sky was drawn and why. (Dec 6 fix: the Nether
+  Titan's haze lets space show through. `/csp sky` ends with how the sky was drawn and why. (Dec 6 fix: the Nether
   and Titan had no Sun or stars because `MoonEffects` registered vanilla's inherited
   `DimensionSpecialEffects.NetherEffects`, a cave sky, instead of ours; now fully qualified.) Ambient particles (the Nether's ash and spores) stop more than 48 blocks above the
   ground, so they don't hang in space over the open Nether (`mixin/client/ClientLevelSkyMixin`). In space round Jupiter or Saturn the view is built round
@@ -1012,7 +1032,7 @@ rings are sampled on each ring, `GasGiant.ringSamples`, so they show at a hundre
   rest (from Io it was a lost pixel while the smaller Moon showed). Under air a ball is blended over the sky (not
   added to it: by day the Nether was a washed-out pink ball), its night side fading into the sky.
   A world whose dimension was replaced (like a Nether moved aside) has no survey map until it is
-  pregenerated again: stand in it and run `/spacemod pregen restart`; until then it shows in its
+  pregenerated again: stand in it and run `/csp pregen restart`; until then it shows in its
   plain colour. `test sky` checks the
   rules and how many were drawn.
 
@@ -1027,6 +1047,177 @@ are in the claude.ai project ("spacemod ksp style planets").
   player's bounds from before they were moved to its slot, flung them out by as much again (out of the
   Overworld's sphere of influence) and the next tick made yet another bubble, further out each time
   (111 in a minute, a plain blue sky). Adopting now moves the bounds too (`SpaceBubbles.adopt`).
+
+### Mouse movement and frame freezes
+
+On Windows x64, `runClient` uses Java 21 generational ZGC with an 8 GiB heap
+limit to reduce periodic pauses during mesh builds. For the previous 16 GiB
+heap and default garbage collector, run `.\gradlew.bat -PlowPauseClient=false runClient`.
+This affects only the primary Gradle development client. Installed mod jars,
+the secondary client and dedicated servers keep their own JVM settings.
+
+For the automatic test, run `/csp test mouse auto` in a private single-player
+Creative or Spectator world. Start in open air or on clear ground, dismounted.
+Leave the controls idle and keep the game focused. The command runs three
+15-second samples with your current settings.
+
+1. Rotate the camera in place.
+2. Move away at sprint speed while turning the camera. The test uses controlled
+   flight to clear terrain.
+3. Fly toward a nearby ship, moving out of tracking range first if needed.
+   If no suitable ship is found, explore along the original heading instead.
+
+Allow about 45–55 seconds. The test reports FPS, worst frame, frames of at
+least 100 ms and any ship arrival in chat and under `[mouse auto]` in the log.
+A missing tracking packet is reported explicitly. To capture a first ship load,
+start outside tracking range after launching the game. The test uses the current
+dimension's ship positions and registry within 640 blocks. Moving ships can
+leave the route. It creates no ships.
+
+Use `/csp test mouse stop` or open a menu to cancel. Completion and
+cancellation return you to your starting position, view and flight state.
+Disconnecting, changing worlds or changing game mode can prevent that return.
+Scripted camera turns bypass physical mouse input. For mouse polling and
+batching comparisons use the manual commands below.
+
+For a Windows x64 client that freezes during fast turns, leave Minecraft's Raw
+Mouse Input enabled. Run these commands separately in a world. Turn continuously
+for 15 seconds after each command, using the same location, FPS limit and mouse
+speed. The results appear in chat and in the client log under `[mouse]`.
+
+| Command | Effect |
+|---|---|
+| `/csp test mouse on` | Enable movement batching and measure frame times. |
+| `/csp test mouse off` | Restore the normal GLFW event path and measure again. |
+| `/csp test mouse` | Measure without changing the setting. |
+
+The on/off commands save `batchMouse` in `config/spacemod-client.toml`. The primary
+Gradle `runClient` configuration enables it on first use. Installed builds default to
+off. With batching active, the client sums relative movement before each event
+poll and uses Minecraft's regular camera sensitivity and smoothing. It does not
+change mouse firmware, polling rate or Windows settings. Menus, other platforms,
+unfocused windows and incompatible raw input registrations use normal handling.
+Check that the active frame count and report count are both positive before
+comparing the number of frames at or above 100 ms. The 50 ms count includes
+those frames. The p95 and p99 values are the frame times that 95% and 99% of
+frames finished within. Compare them while turning at the same location and zoom.
+The log includes effective render distance, configured simulation distance and
+the first 20 frames lasting at least 50 ms as elapsed time/duration in milliseconds.
+To isolate distance changes, test render/simulation at 12/12, 16/12 and 16/16.
+Let chunks settle before each run and keep mouse batching unchanged.
+Cloud grids align with the corner apex. Only cells inside the unused quadrant
+are omitted. The two edges of the distant cloud grid use matching offsets so
+they meet when the terrain bends around the corner.
+
+Pregeneration saves terrain to disk. The server still has to load it, activate
+the chunks and prepare the copies the client sees across a face change.
+The `[chunks]` log separates chunks still loading, loaded chunks waiting for
+the ticking state or synchronization, and the sender's queue. The loader favors
+the leading edge of the flight path and pauses speculative tickets when the
+average server tick reaches 50 ms.
+When a chunk is still in use, its unload callback can queue itself again.
+Each unload pass processes at most the callbacks present when draining starts.
+Retries stay queued until the next pass, giving the server time to finish loads
+and saves. The usual save-readiness checks still apply.
+
+Terrain culling reuses curved section bounds when only the viewing direction changes.
+When the camera changes position, each render thread reuses one temporary result
+for the visibility scan. Sections in the same column still share the projection
+calculation. Once movement stops, the renderer caches individual bounds again.
+While moving, the curved view skips projection for clean, compiled sections with no terrain or
+renderable block entities. Empty sections remain in the connectivity graph. A
+block edit, section rebuild or move requests a new visibility pass even when
+the camera is stationary. The visible section counter excludes these skipped sections.
+When the camera moves, the renderer estimates the full range of bent section
+coordinates from distance and height. This can keep a little extra terrain visible
+near the screen edge. Sections at the camera or near the bend limit still use
+the sampled calculation. Compare standing and walking at the same render and
+simulation distances with `/csp test mouse` to measure the difference.
+The cache grows to cover both edges of the view up to a render distance of 32 chunks.
+At planet corners, the cache stores the combined corner and curvature result,
+including hidden sections. Changes to the corner view or angle invalidate it.
+While walking, terrain samples share the eye and gap angles for each new view.
+Sections stacked in one column also share horizontal distance calculations.
+With curvature off, corner visibility uses the column footprint directly with each section’s own height.
+When seamless corners are active, the renderer groups compiled terrain by solid,
+cutout, mipmapped cutout and tripwire layers each frame. Translucent sorting keeps
+the complete drawable list. The mouse test compares the combined size of the four
+filtered lists with scanning all drawable sections four times. These are section
+checks, not GPU draw calls. Block entities use the full visible
+list. Each compilation pass checks the full list for changes before preparing
+positions for dirty sections. The mouse test logs candidate counts and the
+average number of visible and drawable sections.
+With the standard client lighting engine, stacked sections share one check
+for lighting readiness per column during each compilation pass. The log reports
+how many checks were reused. Custom lighting engines keep their own checks.
+During stationary turns, the renderer can reuse bounds in traversal order when
+the same section boxes recur. It checks the new viewing angle on every pass.
+The log includes these ordered hits in the overall cache hit count.
+It reports render-thread time for visibility setup, chunk compilation and uploads,
+terrain layer drawing, client ticks and frame presentation. The worst-frame line
+shows those measurements for the same frame. Presentation includes the buffer
+swap, queued render calls and event polls. Polling and garbage collection can
+overlap other measurements, so avoid adding those counters to the phase times.
+Each phase includes the average across complete frames,
+the average for frames lasting at least 50 ms and the peak. These timings include
+driver waits and exclude work done independently by the GPU or background workers.
+Each section still uses its own height when the renderer checks visibility.
+The renderer reuses section bounds storage on each thread to reduce temporary
+allocations while walking. It recalculates the coordinates as the camera moves.
+Near a corner, the renderer reuses the angle from the corner to each fixed
+terrain sample on the four-block grid. Each thread stores up to about 2 MiB of
+angles. The camera angle and the resulting terrain positions update as you move.
+For sections that bend by at most one radian, the visibility check uses polynomial
+estimates rounded outward to keep terrain inside the bounds. Larger angles still
+use sine and cosine directly. This only affects culling, leaving shader geometry unchanged.
+
+Use `/csp globe occlusion` to check the corner occlusion setting. It defaults
+to on for each client session. For a comparison with both terrain effects enabled,
+run `/csp globe occlusion off`, wait for the visibility graph to rebuild, then
+run `/csp test mouse`. Repeat the same route with `/csp globe occlusion on`.
+The switch affects only active corner views. Compare the visible section counts,
+visibility time and terrain drawing time. Check both edges of the corner for gaps
+and verify that newly placed or removed blocks still appear correctly.
+The mouse test logs render thread cache hits, misses, slot conflicts and
+changes in camera position or projection during the sample. It also counts slow
+frames during which Java reported increased garbage collection time. This
+indicates timing overlap and does not establish how long rendering paused.
+When the JVM exposes allocation counters, the test also logs heap allocation
+rates in MiB/s for the entire JVM, the render thread and each timed render phase.
+These measure new allocations, not retained memory. The JVM total includes the
+render thread, and nested phases can overlap. The test leaves JVM settings unchanged.
+The log lists the six largest non-render allocation sources by thread name,
+grouping numbered workers together. Only threads present at both ends of the
+sample are included, so short-lived workers can be missing from this breakdown.
+The `Terrain mesh builds` line separates render-thread builds from all background
+builds, even when Minecraft temporarily renames a worker. It counts builds that
+start and finish during the test. The `SHIP_RENDER` timer covers Sable's culling,
+section drawing and block entity rendering. Its time can overlap terrain time.
+To measure ship arrival, start the test before entering tracking range. The log
+reports the slowest frame containing a ship tracking packet separately from the
+worst frame overall. Ship setup can run inside queued client tasks, and game
+rendering includes terrain and ship drawing. Avoid adding these overlapping times.
+Client setup preloads Sable's ship, plot, interpolation and render data classes
+once per launch. Search the log for `[tracking] Preloaded` to see the startup cost.
+Sable still creates the ship and its buffers when the tracking packet arrives.
+For a first-arrival comparison, restart the client outside ship tracking range
+and approach the same ships at the same render distance.
+
+Client setup also generates cloud pixels for Jupiter, Saturn, Uranus and Neptune.
+Search the log for `[sky texture] Prepared gas giant clouds` to check the startup
+cost. The four pixel arrays take up to 8 MiB and each is released after its
+first texture upload. This keeps cloud generation out of the first frame where
+a planet appears in the sky or on the map.
+
+During terrain compilation, the outer block loop reuses one pose and its matrices
+per section build. Each draw copies the parent transform and normal state.
+Nested model transforms and custom pose stacks keep their usual behavior.
+The mesh builder reads ordinary blocks from the terrain snapshot and substitutes
+mirrored neighbours at corner seams. Weighted terrain models use indexed lookup
+for random-access lists and preserve the original weight order and random draw.
+The renderer still tests visibility at the new angle and recalculates the bounds when the
+camera moves or the planet size or curvature changes. Use `off` for absolute pointing
+devices or if another mod depends on individual mouse callbacks.
 
 ### Interpreting seam and rendering diagnostics
 

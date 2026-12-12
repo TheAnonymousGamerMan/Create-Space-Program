@@ -26,15 +26,21 @@ public final class GapMirror {
     public static Hit map(BlockPos pos) {
         CornerFan.View v = CornerRender.active ? CornerRender.view : null;
         if (v == null) return null;
-        long ax = Math.round(v.apexX()), az = Math.round(v.apexZ());
-        double cx = pos.getX() + 0.5 - ax, cz = pos.getZ() + 0.5 - az;
-        if (Math.signum(cx) != v.gapX() || Math.signum(cz) != v.gapZ()) return null;
         int gx = v.gapX(), gz = v.gapZ();
+        // Block centres are half-integral. Reject ordinary mesh lookups before
+        // computing a rotation, including blocks just outside either gap edge.
+        long ax = Math.round(v.apexX());
+        long dx = pos.getX() - ax;
+        if ((dx >= 0) != (gx > 0)) return null;
+        long az = Math.round(v.apexZ());
+        long dz = pos.getZ() - az;
+        if ((dz >= 0) != (gz > 0)) return null;
         // turn by 90 degrees towards the far ray: from near the x-ray, (gx,0) -> (0,gz); from near the z-ray, the reverse
-        boolean nearX = Math.abs(cz) < Math.abs(cx);
+        boolean nearX = (dz >= 0 ? dz : ~dz) < (dx >= 0 ? dx : ~dx);
         boolean ccw = nearX == (gx == gz); // (x,z) -> (-z,x) maps (g,0) -> (0,g)
-        double rx = ccw ? -cz : cz, rz = ccw ? cx : -cx;
-        BlockPos src = new BlockPos((int) Math.floor(ax + rx), pos.getY(), (int) Math.floor(az + rz));
+        // Reflecting the centre of block i maps it to block -i-1.
+        long rx = ccw ? -dz - 1 : dz, rz = ccw ? dx : -dx - 1;
+        BlockPos src = new BlockPos((int) (ax + rx), pos.getY(), (int) (az + rz));
         // content moves from src to pos by the inverse turn; (x,z) -> (-z,x) is Minecraft's CLOCKWISE_90
         Rotation toGap = ccw ? Rotation.COUNTERCLOCKWISE_90 : Rotation.CLOCKWISE_90;
         return new Hit(src, toGap);

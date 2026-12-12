@@ -1,6 +1,8 @@
 package com.spacemod.mixin.client;
 
 import com.spacemod.client.corner.CornerPick;
+import com.spacemod.client.MousePacing;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.HitResult;
@@ -12,6 +14,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /** Crosshair picking follows the corner fan (land drawn turned around a corner). */
 @Mixin(GameRenderer.class)
 public abstract class GameRendererMixin {
+    @Inject(method = "render", at = @At("HEAD"))
+    private void spacemod$beginGameRender(CallbackInfo ci) {
+        MousePacing.Phase.GAME_RENDER.begin();
+    }
+
+    @Inject(method = "render", at = @At("RETURN"))
+    private void spacemod$endGameRender(CallbackInfo ci) {
+        MousePacing.Phase.GAME_RENDER.end();
+    }
 
     /**
      * In space the render distance is capped at 4 chunks (OptionsSpaceMixin) to keep hand-offs

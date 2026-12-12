@@ -32,7 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test nether (Dec 5): the Nether as a planet in Venus's place. Checks:
+ * /csp test nether (Dec 5): the Nether as a planet in Venus's place. Checks:
  *  - it is round, the Overworld's size, with an open sky (no roof, sky light), nether rules
  *    (ultrawarm, piglin safe) and its own sky effects;
  *  - gravity: the Overworld's, for ships, players and orbits;
@@ -52,7 +52,7 @@ public final class NetherTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("nether").executes(NetherTest::run))));
     }

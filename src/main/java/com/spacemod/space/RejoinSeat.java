@@ -136,7 +136,7 @@ public final class RejoinSeat {
                 if (b.level.getGameTime() > b.deadline) {
                     SpaceMod.LOGGER.warn("[rejoin seat] {}: ship {} never loaded near you in {} s; left where you are",
                             name, b.ship.toString().substring(0, 8), WAIT_TICKS / 20);
-                    player.displayClientMessage(net.minecraft.network.chat.Component.literal("Your ship didn't load: find it with /spacemod ship list"), false);
+                    player.displayClientMessage(net.minecraft.network.chat.Component.literal("Your ship didn't load: find it with /csp ship list"), false);
                     it.remove();
                 }
                 continue;

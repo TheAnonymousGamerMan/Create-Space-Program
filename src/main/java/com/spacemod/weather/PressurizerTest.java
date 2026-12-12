@@ -28,7 +28,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * /spacemod test weather pressurizers:
+ * /csp test weather pressurizers:
  * <ol>
  * <li>-4. PressurizerChecks on copies in the background: strength by speed, grouping (adding,
  *     cancelling, the cap), a pressurizer low in the simulation (stays put, deepens, lowers the
@@ -59,7 +59,7 @@ public final class PressurizerTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("weather").then(Commands.literal("pressurizers").executes(PressurizerTest::start)))));
     }
@@ -120,7 +120,7 @@ public final class PressurizerTest {
         Run r = run;
         if (r == null) return;
         r.ticks++;
-        if (r.ticks > 20 * 150) { r.problems.add("the test took over 2.5 minutes (weather frozen? /spacemod weather resume)"); finish(r); return; }
+        if (r.ticks > 20 * 150) { r.problems.add("the test took over 2.5 minutes (weather frozen? /csp weather resume)"); finish(r); return; }
         if (!r.checksSaid && r.checks.isDone()) {
             r.checksSaid = true;
             try {

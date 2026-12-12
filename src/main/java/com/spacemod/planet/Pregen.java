@@ -25,7 +25,7 @@ import java.util.Comparator;
 import java.util.function.Consumer;
 
 /**
- * Generates every chunk of a round planet ahead of time (/spacemod pregen), so a ship crossing
+ * Generates every chunk of a round planet ahead of time (/csp pregen), so a ship crossing
  * the world at orbital speed only reads chunks from disk instead of generating terrain.
  *
  * Only real face chunks are visited (six faces of size/16 x size/16 chunks), not the unused gap
@@ -47,8 +47,8 @@ public final class Pregen {
     /**
      * Automatic pregeneration (config autoPregen): when the server starts (a new world, or one not
      * finished yet), generate each round planet's surface in the background, one planet after the
-     * other, with a progress bar. Stopped by hand with /spacemod pregen stop: then not restarted
-     * automatically for that planet until /spacemod pregen start.
+     * other, with a progress bar. Stopped by hand with /csp pregen stop: then not restarted
+     * automatically for that planet until /csp pregen start.
      */
     @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent event) {
@@ -246,13 +246,13 @@ public final class Pregen {
         String key = key(level, planet);
         int start = p.index(key);
         if (start >= chunks.length) {
-            return String.format("%s is already fully generated (%d chunks). Use /spacemod pregen restart to go again.",
+            return String.format("%s is already fully generated (%d chunks). Use /csp pregen restart to go again.",
                     planet.name(), chunks.length);
         }
         p.setStoppedByHand(key, false);
         job = new Job(level, chunks, start, parallel, report, false);
         SpaceMod.LOGGER.info("[pregen] {}: {} chunks (faces and edge margins), starting at {} ({} at once)", key, chunks.length, start, parallel);
-        return String.format("Generating %s: %d chunks (6 faces and their edge margins)%s, %d at a time. /spacemod pregen status, /spacemod pregen stop.",
+        return String.format("Generating %s: %d chunks (6 faces and their edge margins)%s, %d at a time. /csp pregen status, /csp pregen stop.",
                 planet.name(), chunks.length, start > 0 ? String.format(", resuming at %d (%.0f%%)", start, 100.0 * start / chunks.length) : "", parallel);
     }
 
@@ -269,7 +269,7 @@ public final class Pregen {
         Planet sp = Planets.round(job.level.dimension());
         if (sp != null) Progress.get(job.level.getServer()).setStoppedByHand(jobKey(job), true);
         String s = finish(false);
-        return "Stopped: " + s + " Run /spacemod pregen start to continue from here.";
+        return "Stopped: " + s + " Run /csp pregen start to continue from here.";
     }
 
     public static String status() {

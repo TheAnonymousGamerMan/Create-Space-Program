@@ -106,7 +106,7 @@ public final class SkyTextures {
         return id;
     }
 
-    /** For /spacemod test globe: the other planet's map and whether it is drawn as a texture. */
+    /** For /csp test globe: the other planet's map and whether it is drawn as a texture. */
     public static String describe(ResourceKey<Level> dim) {
         Tex t = TEX.get(dim.location().toString());
         Gpu g = GPU.get(dim.location().toString());

@@ -52,9 +52,11 @@ public final class PlayerView {
     void resetMotion() {
         lastX = sampleX = Double.NaN;
         predictedChunks = 0;
+        lastAhead.clear();
     }
 
     public int predictedChunks;
+    final it.unimi.dsi.fastutil.longs.LongOpenHashSet lastAhead = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
 
     // Extra client copies of already watched real chunks. Keep them out of vanilla's
     // pending set so the original copy still receives block and light changes.

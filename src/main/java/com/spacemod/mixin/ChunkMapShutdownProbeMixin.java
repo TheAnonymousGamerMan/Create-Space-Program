@@ -16,7 +16,7 @@ import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
 
 /**
- * Diagnosis only. While the server is stopping, vanilla keeps ticking every level's chunk map
+ * Bound unload retries and diagnose shutdown. While stopping, vanilla ticks every level's chunk map
  * until none "has work" (MinecraftServer.stopServer). Nov 27 20:00 the save never finished: the
  * server thread spun in ChunkMap.processUnloads for minutes. Every 2 s while stopping, log for each
  * level what is still pending and which ticket types are still held, so the next hang says why.
@@ -33,6 +33,29 @@ public abstract class ChunkMapShutdownProbeMixin {
 
     @Unique
     private int spacemod$unloadSteps;
+
+    @Unique
+    private int spacemod$remainingUnloads;
+
+    // A callback whose holder isn't ready for saving can enqueue itself again
+    // immediately. Retrying it in the same pass starves the main-thread tasks
+    // needed to complete pending loads. Use vanilla's existing queue size read
+    // after scheduling drops. Leave newly queued callbacks for the next pass.
+    @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "processUnloads",
+            at = @At(value = "INVOKE", target = "Ljava/util/Queue;size()I"))
+    private int spacemod$beginUnloadPass(int size) {
+        spacemod$remainingUnloads = size;
+        return size;
+    }
+
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "processUnloads",
+            at = @At(value = "INVOKE", target = "Ljava/util/Queue;poll()Ljava/lang/Object;"))
+    private Object spacemod$pollOnce(java.util.Queue<?> queue,
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<Object> original) {
+        if (spacemod$remainingUnloads <= 0) return null;
+        spacemod$remainingUnloads--;
+        return original.call(queue);
+    }
 
     /**
      * While stopping, vanilla calls processUnloads with "always more time", and scheduleUnload puts a

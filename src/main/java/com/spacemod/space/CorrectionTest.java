@@ -19,7 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test correction (Dec 10): course corrections on the way to another planet. For
+ * /csp test correction (Dec 10): course corrections on the way to another planet. For
  * Overworld -> Mars and Nether -> Overworld: plan from a 400 m orbit, fly the burn 1% off (too
  * long, and a little out of plane), coast out round the Sun, then plan again from there as the
  * server's automatic correction does (TimeWarp.Cruise): the correction must be found (round the
@@ -31,7 +31,7 @@ public final class CorrectionTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("correction").executes(CorrectionTest::run))));
     }

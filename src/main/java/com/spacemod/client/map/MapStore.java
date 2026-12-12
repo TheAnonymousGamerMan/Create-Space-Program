@@ -11,10 +11,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.util.ArrayDeque;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.Map;
 
 /**
@@ -49,6 +54,16 @@ public final class MapStore {
     private ResourceLocation overviewId;
     private boolean overviewDirty, overviewChanged;
     private long lastSave;
+    private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "spacemod map tile writer");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final ArrayDeque<Region> saveRegions = new ArrayDeque<>();
+    private final ArrayDeque<Long> saveMips = new ArrayDeque<>();
+    private boolean saveOverview;
+    private record Pending(NativeImage source, Path path, CompletableFuture<Void> job, Runnable retry) {}
+    private Pending pending;
     /** Bumps whenever anything recorded changes (the world map redraws when it does). */
     public int changes;
 
@@ -231,6 +246,7 @@ public final class MapStore {
         Iterator<Region> it = regions.values().iterator();
         while (regions.size() > MAX_LOADED && it.hasNext()) {
             Region r = it.next();
+            if (pending != null && pending.source == r.image) finishWrite();
             if (r.dirty) save(r);
             if (r.texture != null) {
                 Minecraft.getInstance().getTextureManager().release(r.textureId);
@@ -292,6 +308,7 @@ public final class MapStore {
         while (mips.size() > MAX_MIPS) {
             Iterator<Map.Entry<Long, NativeImage>> it = mips.entrySet().iterator();
             Map.Entry<Long, NativeImage> e = it.next();
+            if (pending != null && pending.source == e.getValue()) finishWrite();
             if (dirtyMips.remove(e.getKey())) saveMip(e.getKey(), e.getValue());
             e.getValue().close();
             it.remove();
@@ -508,10 +525,94 @@ public final class MapStore {
 
     // ------------------------------------------------------------------ saving
 
-    /** Saves changed tiles now and then (call every tick); everything when {@code all}. */
+    private static void writeSnapshot(NativeImage image, Path path) throws IOException {
+        Files.createDirectories(path.getParent());
+        Path temp = Files.createTempFile(path.getParent(), "map-", ".tmp");
+        try {
+            image.writeToFile(temp);
+            try {
+                Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    // Only one detached snapshot per store. The worker never takes the store
+    // lock or reads live pixels. Completion never clears edits made after copy.
+    private void submit(NativeImage source, Path path, Runnable retry) {
+        NativeImage copy = new NativeImage(source.format(), source.getWidth(), source.getHeight(), false);
+        try {
+            copy.copyFrom(source);
+            CompletableFuture<Void> job = CompletableFuture.runAsync(() -> {
+                try (copy) {
+                    writeSnapshot(copy, path);
+                } catch (IOException e) {
+                    throw new CompletionException(e);
+                }
+            }, WRITER);
+            pending = new Pending(source, path, job, retry);
+        } catch (RuntimeException e) {
+            copy.close();
+            retry.run();
+            SpaceMod.LOGGER.warn("Couldn't queue map image {}", path, e);
+        }
+    }
+
+    private void finishWrite() {
+        Pending write = pending;
+        if (write == null) return;
+        try {
+            write.job.join();
+        } catch (CompletionException e) {
+            write.retry.run();
+            SpaceMod.LOGGER.warn("Couldn't save map image {}: {}", write.path, e.getCause().toString());
+        } finally {
+            pending = null;
+        }
+    }
+
+    /** Periodic saves copy at most one image per client tick. On close, drain
+     * the writer before flushing the latest versions and freeing live images. */
     public synchronized void save(boolean all) {
+        if (!all && (closed || (pending != null && !pending.job.isDone()))) return;
+        finishWrite();
         long now = System.currentTimeMillis();
-        if (!all && now - lastSave < 30_000) return;
+        if (!all) {
+            if (saveRegions.isEmpty() && saveMips.isEmpty() && !saveOverview) {
+                if (now - lastSave < 30_000) return;
+                lastSave = now;
+                for (Region r : regions.values()) if (r.dirty) saveRegions.add(r);
+                saveMips.addAll(dirtyMips);
+                saveOverview = overviewDirty;
+            }
+            while (!saveRegions.isEmpty()) {
+                Region r = saveRegions.remove();
+                if (!r.dirty || !regions.containsValue(r)) continue;
+                r.dirty = false;
+                submit(r.image, dir.resolve("r." + r.rx + "." + r.rz + ".png"), () -> r.dirty = true);
+                return;
+            }
+            while (!saveMips.isEmpty()) {
+                long k = saveMips.remove();
+                if (!dirtyMips.remove(k)) continue;
+                NativeImage image = mips.get(k);
+                if (image == null) continue;
+                submit(image, dir.resolve("m." + (int) (k >> 32) + "." + (int) k + ".png"), () -> dirtyMips.add(k));
+                return;
+            }
+            if (saveOverview && overviewDirty) {
+                overviewDirty = false;
+                submit(overview, dir.resolve("overview.png"), () -> overviewDirty = true);
+            }
+            saveOverview = false;
+            return;
+        }
+        saveRegions.clear();
+        saveMips.clear();
+        saveOverview = false;
         lastSave = now;
         try {
             Files.createDirectories(dir);
@@ -519,9 +620,7 @@ public final class MapStore {
             SpaceMod.LOGGER.warn("Couldn't create map folder {}: {}", dir, e.toString());
             return;
         }
-        List<Region> dirty = new ArrayList<>();
-        for (Region r : regions.values()) if (r.dirty) dirty.add(r);
-        for (Region r : dirty) save(r);
+        for (Region r : regions.values()) if (r.dirty) save(r);
         for (Long k : dirtyMips) {
             NativeImage m = mips.get(k);
             if (m != null) saveMip(k, m);

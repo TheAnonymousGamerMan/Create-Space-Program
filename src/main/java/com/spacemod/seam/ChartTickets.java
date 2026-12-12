@@ -21,6 +21,10 @@ public final class ChartTickets {
         v.sampleX = v.clientX;
         v.sampleZ = v.clientZ;
         v.predictedChunks = 0;
+        // Previous tickets last 12 ticks. Skip one four-tick sample before
+        // renewing, leaving room for the next strip even when the budget is low.
+        var previous = v.lastAhead.clone();
+        v.lastAhead.clear();
         if (v.current == null || v.ticketsCoverAll) return;
         int budget = ChunkBudget.ahead(player.server.getAverageTickTimeNanos() / 1e6);
         if (budget == 0) return;
@@ -31,23 +35,31 @@ public final class ChartTickets {
         boolean sameLayout = target.chart().key().equals(v.builtKey);
         if (sameLayout && v.current.centerClient() == ChunkPos.asLong(cx, cz)) return;
 
-        // Only warm the new leading strip. Visit the centre first and deduplicate
-        // real chunks shared by two client positions near a corner.
-        var queued = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
-        for (int i = 0; i <= 2 * (radius + 1); i++) {
-            int x = cx + (i % 2 == 0 ? i / 2 : -(i + 1) / 2);
+        int px = ChunkPos.getX(v.current.centerClient()), pz = ChunkPos.getZ(v.current.centerClient());
+        double speed = Math.hypot(dx, dz), ux = dx / speed, uz = dz / speed;
+        var slots = new it.unimi.dsi.fastutil.longs.LongArrayList();
+        for (int x = cx - radius - 1; x <= cx + radius + 1; x++) {
             for (int z = cz - radius - 1; z <= cz + radius + 1; z++) {
                 if (!ChunkTrackingView.isWithinDistance(cx, cz, radius, x, z, true)) continue;
                 if (sameLayout && v.current.cells().containsKey(ChunkPos.asLong(x, z))) continue;
-                var placement = target.chart().placeChunk(x, z);
-                if (!placement.resolved()) continue;
-                var map = placement.clientToHome();
-                int hx = v.atlas.toCanonicalChunkX(map.chunkX(x, z)), hz = map.chunkZ(x, z);
-                if (!Seam.foldableZ(hz * 16.0) || v.current.contains(hx, hz)
-                        || !queued.add(ChunkPos.asLong(hx, hz))) continue;
-                v.level.getChunkSource().addRegionTicket(AHEAD, new ChunkPos(hx, hz), 0, player.getId());
-                if (++v.predictedChunks >= budget) return;
+                slots.add(ChunkPos.asLong(x, z));
             }
+        }
+        slots.sort((long a, long b) -> Double.compare(
+                ChunkBudget.arrivalScore(ChunkPos.getX(a) - px, ChunkPos.getZ(a) - pz, ux, uz),
+                ChunkBudget.arrivalScore(ChunkPos.getX(b) - px, ChunkPos.getZ(b) - pz, ux, uz)));
+        for (var it = slots.iterator(); it.hasNext();) {
+            long slot = it.nextLong();
+            int x = ChunkPos.getX(slot), z = ChunkPos.getZ(slot);
+            var placement = target.chart().placeChunk(x, z);
+            if (!placement.resolved()) continue;
+            var map = placement.clientToHome();
+            int hx = v.atlas.toCanonicalChunkX(map.chunkX(x, z)), hz = map.chunkZ(x, z);
+            long real = ChunkPos.asLong(hx, hz);
+            if (!Seam.foldableZ(hz * 16.0) || v.current.contains(hx, hz)
+                    || previous.contains(real) || !v.lastAhead.add(real)) continue;
+            v.level.getChunkSource().addRegionTicket(AHEAD, new ChunkPos(real), 0, player.getId());
+            if (++v.predictedChunks >= budget) return;
         }
     }
 

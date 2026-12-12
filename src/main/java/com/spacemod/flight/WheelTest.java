@@ -21,7 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test wheels (Dec 11): Reaction Wheels add turning. It builds two test rockets next to you,
+ * /csp test wheels (Dec 11): Reaction Wheels add turning. It builds two test rockets next to you,
  * one plain (the Flight Computer's own wheels) and one with 2 Reaction Wheels, lifts them 40 blocks,
  * and rolls both at full input for 0.3 s from rest. Checks: the ship counts its wheels, its torque is
  * computerTorque (+ 2 x wheelTorque), each turns at its expected angular acceleration (torque over its
@@ -47,7 +47,7 @@ public final class WheelTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("test").requires(s -> s.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("test").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("wheels").executes(c -> start(c.getSource())))));
     }
 

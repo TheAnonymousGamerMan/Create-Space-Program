@@ -21,7 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test gravity (Dec 8): walking gravity and the gravity boots.
+ * /csp test gravity (Dec 8): walking gravity and the gravity boots.
  *  - Near the ground every round world gives its full surface gravity (no orbital lightening from
  *    running on a small moon), fading to the orbital value from 48 to 144 blocks up; and a plain
  *    jump (vanilla's jump speed, no air drag) on the lightest world never reaches the fade.
@@ -37,7 +37,7 @@ public final class GravityTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("gravity").executes(GravityTest::run))));
     }

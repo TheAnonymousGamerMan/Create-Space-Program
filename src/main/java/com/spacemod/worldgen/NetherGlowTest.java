@@ -26,18 +26,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test glowstone (Dec 8): the Nether's glowstone. The spire feature is registered, its
+ * /csp test glowstone (Dec 8): the Nether's glowstone. The spire feature is registered, its
  * placed features (spires and veins) exist, every Nether biome has both in its generation (from
  * the biome modifiers) at their steps; and, in the Nether, counts the glowstone in the loaded
  * chunks round you (new chunks only: ones made before this change have none). The sky colour is
- * checked by /spacemod test sky (client) when you're in the Nether. PASSED or the problems.
+ * checked by /csp test sky (client) when you're in the Nether. PASSED or the problems.
  */
 public final class NetherGlowTest {
     private NetherGlowTest() {}
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("glowstone").executes(NetherGlowTest::run))));
     }

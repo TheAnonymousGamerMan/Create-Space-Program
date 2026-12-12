@@ -30,7 +30,7 @@ import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 /**
- * Test tour of the cube corners: {@code /spacemod test corners [corner 0-7]} (singleplayer, cheats on).
+ * Test tour of the cube corners: {@code /csp test corners [corner 0-7]} (singleplayer, cheats on).
  * For each corner and each of its 3 faces: look around 360 degrees 6 and 2 blocks from the corner,
  * look straight down from above it, then walk from 30 blocks out on that face through the corner
  * into each of the other two faces. Screenshots (480 px wide) go to screenshots/cornertour/;
@@ -53,7 +53,7 @@ public final class CornerTour {
     private static double worstScreenJump, worstRealStep;
 
     public static void registerCommand(RegisterClientCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("test").then(Commands.literal("corners")
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("test").then(Commands.literal("corners")
                 .executes(c -> start(-1))
                 .then(Commands.argument("corner", IntegerArgumentType.integer(0, 7)).executes(c -> start(IntegerArgumentType.getInteger(c, "corner")))))));
     }

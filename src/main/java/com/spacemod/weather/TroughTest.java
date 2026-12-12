@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test weather troughs (Nov 30): the pressure troughs drawn on the radar's chart as
+ * /csp test weather troughs (Nov 30): the pressure troughs drawn on the radar's chart as
  * yellow dashes (Troughs). On made-up pressure fields, both exact and in the 0.5 hPa steps the
  * radar receives: a round low has no trough; a low with a trough running east has exactly one,
  * heading east, long enough, all of it below normal + 2 hPa; a front across that trough cuts it
@@ -26,7 +26,7 @@ public final class TroughTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("weather").then(Commands.literal("troughs").executes(TroughTest::run)))));
     }

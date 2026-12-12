@@ -2,12 +2,13 @@ package com.spacemod.client.corner;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 
-/** Client settings for drawing cube corners (config/spacemod-client.toml). */
+/** Client settings for input and drawing cube corners (config/spacemod-client.toml). */
 public final class CornerConfig {
     private CornerConfig() {}
 
     public static final ModConfigSpec SPEC;
     public static final ModConfigSpec.BooleanValue SEAMLESS;
+    public static final ModConfigSpec.BooleanValue BATCH_MOUSE;
     public static final ModConfigSpec.DoubleValue PROTECTED_ANGLE;
 
     static {
@@ -24,6 +25,8 @@ public final class CornerConfig {
                         "(30: up to 1.9x sideways, 50: 2.1x, 75: 2.5x).")
                 .defineInRange("protectedAngle", 50.0, 20.0, 100.0);
         b.pop();
+        BATCH_MOUSE = b.comment("Batch high-rate mouse movement during gameplay on Windows x64. Requires Raw Mouse Input.")
+                .define("batchMouse", Boolean.getBoolean("spacemod.batchMouseDefault"));
         SPEC = b.build();
     }
 }

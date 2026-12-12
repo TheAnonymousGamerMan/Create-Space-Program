@@ -43,7 +43,7 @@ import java.util.UUID;
  * In-game tests for the planet <-> space hand-off, with simulated players (TestBots) for the
  * multiplayer cases. Results go to chat and to the log ("[hand-off test]").
  *
- *   /spacemod test handoff [bots] [speed] [silent]
+ *   /csp test handoff [bots] [speed] [silent]
  *       Stand on a round planet (best near a face's middle, where "up" is straight up). Builds a
  *       test rocket 150 m up with a seat for you and one for each bot, seats everyone, and drives
  *       it straight up at [speed] m/s (default: 40, or 70% of escape speed if less) through the
@@ -51,12 +51,12 @@ import java.util.UUID;
  *       into the planet, where it is held still. After each crossing every rider is checked: in the
  *       ship's dimension the whole time, seated on the ship, not at a ship-storage position. "silent"
  *       bots never answer the handshake (a client that hangs: the move must still happen).
- *   /spacemod test bots add [n] [silent] | remove     bots standing next to you, for trying things by hand
- *   /spacemod test handoff all [bots] [speed]         the same with every real player in your dimension
+ *   /csp test bots add [n] [silent] | remove     bots standing next to you, for trying things by hand
+ *   /csp test handoff all [bots] [speed]         the same with every real player in your dimension
  *                                                     on board (real multiplayer): each one's view return
  *                                                     time and their game's ship-position drift are reported
- *   /spacemod test tickets                            players each dimension still lists though they left
- *   /spacemod test stop                               stop a running test, release the ship, remove bots
+ *   /csp test tickets                            players each dimension still lists though they left
+ *   /csp test stop                               stop a running test, release the ship, remove bots
  */
 public final class HandOffTest {
     private HandOffTest() {}
@@ -97,7 +97,7 @@ public final class HandOffTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("test").requires(s -> s.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("test").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("handoff").executes(c -> start(c, 0, 0, false))
                         .then(Commands.literal("all").executes(c -> start(c, 0, 0, false, true))
                                 .then(Commands.argument("bots", IntegerArgumentType.integer(0, 7)).executes(c -> start(c, IntegerArgumentType.getInteger(c, "bots"), 0, false, true))
@@ -162,7 +162,7 @@ public final class HandOffTest {
             if (TestBots.spawn(p.serverLevel(), name, p.position().add(2 * Math.cos(a), 0, 2 * Math.sin(a)), silent) != null) made++;
         }
         int m = made;
-        c.getSource().sendSystemMessage(Component.literal(m + " bot(s) added next to you" + (silent ? " (silent)" : "") + ". /spacemod test bots remove takes them away."));
+        c.getSource().sendSystemMessage(Component.literal(m + " bot(s) added next to you" + (silent ? " (silent)" : "") + ". /csp test bots remove takes them away."));
         return m;
     }
 
@@ -175,7 +175,7 @@ public final class HandOffTest {
     /** all: every real player in your dimension rides too (real multiplayer), each on their own seat. */
     private static int start(CommandContext<CommandSourceStack> c, int bots, double speed, boolean silent, boolean all) {
         CommandSourceStack src = c.getSource();
-        if (run != null) { src.sendFailure(Component.literal("A hand-off test is already running (/spacemod test stop).")); return 0; }
+        if (run != null) { src.sendFailure(Component.literal("A hand-off test is already running (/csp test stop).")); return 0; }
         ServerPlayer p = src.getPlayer();
         if (p == null) { src.sendFailure(Component.literal("Run this as a player standing on a round planet.")); return 0; }
         ServerLevel level = p.serverLevel();
@@ -446,7 +446,7 @@ public final class HandOffTest {
         }
         int n = TestBots.removeAll();
         if (n > 0) log(r, n + " bot(s) removed");
-        if (error == null && run == r) say(r, "Holding the ship still: get off, or /spacemod test stop, to release it.");
+        if (error == null && run == r) say(r, "Holding the ship still: get off, or /csp test stop, to release it.");
     }
 
     private static ServerSubLevel find(MinecraftServer server, UUID id) {

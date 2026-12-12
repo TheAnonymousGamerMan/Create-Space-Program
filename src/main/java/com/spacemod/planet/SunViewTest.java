@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test sunview (Dec 5): the Sun as an object seen from space, and the map in space
+ * /csp test sunview (Dec 5): the Sun as an object seen from space, and the map in space
  * following your sphere of influence. Checks the Sun's size in the sky from each planet (its true
  * angular size, never vanishing, never the whole sky) and that it grows as you come closer; the
  * glowing colour of its globe on the map (bright middle, orange darker edge, glowing even over a
@@ -29,7 +29,7 @@ public final class SunViewTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("sunview").executes(SunViewTest::run))));
     }

@@ -32,7 +32,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * /spacemod test life [seconds]: do crops grow and mobs spawn properly on a round planet, also
+ * /csp test life [seconds]: do crops grow and mobs spawn properly on a round planet, also
  * just across a cube edge from you (Nov 26 rewrote both to go by distance along the planet:
  * ChunkMapSpawnMixin; never confirmed in game).
  *
@@ -71,7 +71,7 @@ public final class LifeTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("test").requires(s -> s.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("test").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("sun").executes(LifeTest::sun))
                 .then(Commands.literal("clock").executes(LifeTest::clock))
                 .then(Commands.literal("life").executes(c -> start(c, 30))
@@ -85,7 +85,7 @@ public final class LifeTest {
     private static SunRun sunRun;
 
     /**
-     * /spacemod test sun: the local Sun where you stand against vanilla's world clock, and a zombie
+     * /csp test sun: the local Sun where you stand against vanilla's world clock, and a zombie
      * under open sky 6 blocks away for 10 s: it must burn if the local Sun is up and not if it's down
      * (MobSunburnMixin), whatever vanilla's clock says.
      */
@@ -133,7 +133,7 @@ public final class LifeTest {
     private static ClockRun clockRun;
 
     /**
-     * /spacemod test clock: day and night where you stand against vanilla's world clock, and checks
+     * /csp test clock: day and night where you stand against vanilla's world clock, and checks
      * that the server follows the local one: the light level in the open (monster spawning, spiders),
      * whether a bed works now, whether phantoms could come, and (after 3 s) what a villager next to
      * you is doing against its schedule at the local time.

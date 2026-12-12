@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.function.DoubleFunction;
 
 /**
- * The checks behind /spacemod test weather thunderstorms: a thunderstorm needs lift, an unstable
+ * The checks behind /csp test weather thunderstorms: a thunderstorm needs lift, an unstable
  * column and moisture, all three ({@link WeatherSim#convection}).
  * <ol>
  * <li>made-up air: all three give a strong chance; take away any one (no lift, a stable column, dry

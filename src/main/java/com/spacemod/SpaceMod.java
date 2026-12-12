@@ -64,7 +64,7 @@ public class SpaceMod {
         NeoForge.EVENT_BUS.register(com.spacemod.flight.WheelTest.class);
         NeoForge.EVENT_BUS.register(com.spacemod.flight.FuelTest.class);
         NeoForge.EVENT_BUS.register(com.spacemod.content.SpaceGear.class);
-        NeoForge.EVENT_BUS.register(com.spacemod.content.GearTest.class); // /spacemod test gear // vacuum damage without a suit (Dec 11)
+        NeoForge.EVENT_BUS.register(com.spacemod.content.GearTest.class); // /csp test gear // vacuum damage without a suit (Dec 11)
         NeoForge.EVENT_BUS.register(com.spacemod.flight.AutoBurnTest.class);
         NeoForge.EVENT_BUS.register(com.spacemod.planet.SunViewTest.class);
         NeoForge.EVENT_BUS.register(com.spacemod.flight.NodeLockTest.class);

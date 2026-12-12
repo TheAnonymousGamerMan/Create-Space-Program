@@ -15,6 +15,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.item.Items;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
@@ -39,8 +40,18 @@ public class SpaceModClient {
     public SpaceModClient(IEventBus modEventBus, net.neoforged.fml.ModContainer container) {
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, com.spacemod.client.corner.CornerConfig.SPEC);
         NeoForge.EVENT_BUS.addListener(com.spacemod.client.corner.CornerTour::registerCommand);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,
+                (net.neoforged.neoforge.client.event.RegisterClientCommandsEvent event) ->
+                        com.spacemod.command.HelpCommand.registerLegacyAlias(event.getDispatcher()));
+        NeoForge.EVENT_BUS.addListener(MousePacing::register);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ClientTickEvent.Pre.class,
+                e -> MousePacing.Phase.CLIENT_TICK.begin());
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, ClientTickEvent.Post.class,
+                e -> MousePacing.Phase.CLIENT_TICK.end());
         modEventBus.addListener(SpaceModClient::registerGuiLayers);
         modEventBus.addListener(SpaceModClient::registerKeys);
+        modEventBus.addListener(ShipClassWarmup::setup);
+        modEventBus.addListener(com.spacemod.client.sky.JupiterTexture::prepare);
         modEventBus.addListener(com.spacemod.client.sky.MoonEffects::register);
         com.spacemod.client.space.OrbitView.init();
         com.spacemod.client.space.HandOffClient.init();
@@ -74,18 +85,20 @@ public class SpaceModClient {
         com.spacemod.client.space.VacuumClient.init();
         com.spacemod.client.globe.GlobeRenderer.init();
         NeoForge.EVENT_BUS.addListener(com.spacemod.client.globe.GlobeCommand::register);
-        NeoForge.EVENT_BUS.addListener(com.spacemod.client.sky.SkyTest::register); // /spacemod test sky (Dec 6)
+        NeoForge.EVENT_BUS.addListener(com.spacemod.client.sky.SkyTest::register); // /csp test sky (Dec 6)
         // the local sky (sun, moon, stars, brightness for where you are), sharing the globe's celestial model
         com.spacemod.client.sky.LocalSkyRenderer.init();
         NeoForge.EVENT_BUS.addListener(com.spacemod.client.sky.SkyCommand::register);
         NeoForge.EVENT_BUS.addListener(SpaceModClient::onDebugText);
         NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, e -> TruePosition.paused(Minecraft.getInstance().isPaused()));
         NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, e -> {
+            MouseTour.disconnect();
             TruePosition.clear();
             mapLevel = null;
             mapAxes = null;
         });
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> {
+            MouseTour.tick();
             Minimap.onClientTick();
             com.spacemod.client.map.MapRecorder.onClientTick();
             com.spacemod.client.corner.CornerTour.onClientTick();

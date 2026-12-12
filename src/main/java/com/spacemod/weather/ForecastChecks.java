@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.function.DoubleFunction;
 
 /**
- * The checks behind /spacemod test weather forecast that run on copies (in the background):
+ * The checks behind /csp test weather forecast that run on copies (in the background):
  * <ol>
  * <li>making a forecast leaves the live state and its random numbers exactly as they were, uses
  *     a different random stream, and is repeatable (the same state and issue give the same

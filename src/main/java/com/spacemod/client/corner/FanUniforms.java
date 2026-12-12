@@ -71,9 +71,9 @@ public final class FanUniforms {
         }
         int kind = corners || curve ? model(shader.MODEL_VIEW_MATRIX) : 0;
         upload(loc, kind, corners);
-        if (kind == 2 && LOGGED.size() < 40 && LOGGED.add(shader.getName())) {
-            com.spacemod.SpaceMod.LOGGER.info("[spacemod corners] {} drawn with its own transform (translation {} {} {}): bent through SmModel",
-                    shader.getName(), String.format("%.1f", MODEL.m30()), String.format("%.1f", MODEL.m31()), String.format("%.1f", MODEL.m32()));
+        if (kind == 2 && LOGGED.size() < 40 && LOGGED.add(shader.getName()) && com.spacemod.SpaceMod.LOGGER.isDebugEnabled()) {
+            com.spacemod.SpaceMod.LOGGER.debug("[spacemod corners] {} drawn with its own transform (translation {} {} {}): bent through SmModel",
+                    shader.getName(), MODEL.m30(), MODEL.m31(), MODEL.m32());
         }
     }
 

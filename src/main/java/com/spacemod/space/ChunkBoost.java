@@ -185,10 +185,11 @@ public final class ChunkBoost {
     private static void report(ServerPlayer p, double v) {
         try {
             ServerLevel level = p.serverLevel();
-            int[] n = new int[2]; // in view, not loaded on the server
+            int[] n = new int[3]; // in view, not FULL, FULL but not sendable
             p.getChunkTrackingView().forEach(cp -> {
                 n[0]++;
                 if (level.getChunkSource().getChunkNow(cp.x, cp.z) == null) n[1]++;
+                else if (level.getChunkSource().chunkMap.getChunkToSend(cp.toLong()) == null) n[2]++;
             });
             Object sender = p.connection.chunkSender;
             fields(sender);
@@ -201,8 +202,8 @@ public final class ChunkBoost {
                     + " | rotation hits " + com.spacemod.seam.ChunkRotation.cacheHits()
                     + ", misses " + com.spacemod.seam.ChunkRotation.cacheMisses()) + notReadyDetail(p, level);
             ChunkPos at = p.chunkPosition();
-            SpaceMod.LOGGER.info("[chunks] {} {} m/s over {} at chunk {} {}: {} chunks in view, {} not loaded on the server yet, {} loaded but not sent yet (sending {} a tick, {} batches in flight max){}",
-                    p.getScoreboardName(), Math.round(v), level.dimension().location(), at.x, at.z, n[0], n[1], waiting,
+            SpaceMod.LOGGER.info("[chunks] {} {} m/s over {} at chunk {} {}: {} chunks in view, {} not loaded on the server yet, {} loaded but not sendable, {} pending in sender (target {} a tick, {} batches in flight max){}",
+                    p.getScoreboardName(), Math.round(v), level.dimension().location(), at.x, at.z, n[0], n[1], n[2], waiting,
                     desired.getFloat(sender), maxBatches.getInt(sender), LEFT.containsKey(p.getUUID()) ? ", boosted" : "");
             SpaceMod.LOGGER.info("[chunks]   server tick {} ms (average){}", String.format("%.1f", level.getServer().getAverageTickTimeNanos() / 1e6), detail);
         } catch (ReflectiveOperationException | RuntimeException ex) {

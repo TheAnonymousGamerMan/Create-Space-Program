@@ -23,7 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test mars (Nov 30): Mars is there and works as designed. Checks its size, gravity and
+ * /csp test mars (Nov 30): Mars is there and works as designed. Checks its size, gravity and
  * dimension; its orbit round the Sun, sphere of influence, solar day and the next transfer window
  * from the Overworld (a Hohmann coast from the window really reaches Mars); that the sky, hand-off
  * and maps know it; its thin air and that the water weather doesn't run there; its terrain over
@@ -36,7 +36,7 @@ public final class MarsTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("mars").executes(MarsTest::run))));
     }

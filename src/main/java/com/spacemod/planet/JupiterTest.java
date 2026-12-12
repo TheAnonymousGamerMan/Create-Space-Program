@@ -17,7 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test jupiter (Dec 6): the gas giant you orbit but can't land on. Checks its size and
+ * /csp test jupiter (Dec 6): the gas giant you orbit but can't land on. Checks its size and
  * mass (a tenth of the Sun's, 2.5 times the Overworld's size), its orbit (no sphere of influence
  * overlapping another planet's, its year, a transfer window whose Hohmann coast reaches it, and the
  * planner from a low Overworld orbit), that it has no dimension to come down to, its air (thick
@@ -31,7 +31,7 @@ public final class JupiterTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("jupiter").executes(JupiterTest::run))));
     }

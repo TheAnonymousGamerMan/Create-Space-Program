@@ -217,6 +217,7 @@ public final class WeatherRadarScreen extends Screen {
         CubeGrid g = s.g;
         int[] cells = new int[9];
         double[] w = new double[9];
+        double[] kind = new double[4];
         double[] pres = mode == CHART ? new double[TEX * TEX] : null;
         int[] col = new int[TEX * TEX];
         boolean[] inside = new boolean[TEX * TEX];
@@ -229,7 +230,7 @@ public final class WeatherRadarScreen extends Screen {
                 V3 p = c.scale(Math.sqrt(Math.max(0, 1 - rr))).add(e.scale(a)).add(n.scale(bb));
                 int cnt = g.weights(p, cells, w);
                 double rain = 0, thunder = 0, sea = 0, snow = 0, fog = 0, pr = 0;
-                double[] kind = new double[4];
+                java.util.Arrays.fill(kind, 0.0);
                 for (int t = 0; t < cnt; t++) {
                     int k = cells[t];
                     rain += w[t] * s.rain[k] / 1.5; thunder += w[t] * s.thunder[k]; sea += w[t] * s.sea[k]; snow += w[t] * s.snow[k];

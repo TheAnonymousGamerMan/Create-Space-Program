@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * /spacemod test nodelock (Dec 5): a maneuver node far ahead stays where it was planned on the
+ * /csp test nodelock (Dec 5): a maneuver node far ahead stays where it was planned on the
  * orbit. A low orbit round the Overworld with a node 8.5 hours (hundreds of orbits) ahead, the
  * craft's state re-measured once a second for 10 minutes with a little noise that stays in it (as
  * the orbit is worked out again from the craft's real motion every tick). Without the lock the node
@@ -31,7 +31,7 @@ public final class NodeLockTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("nodelock").executes(NodeLockTest::run))));
     }

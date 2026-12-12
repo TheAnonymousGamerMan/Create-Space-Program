@@ -27,7 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test thruster (Dec 2): the Thruster (a Thruster Top on a Thruster Base) works as an
+ * /csp test thruster (Dec 2): the Thruster (a Thruster Top on a Thruster Base) works as an
  * engine. It builds two small ships next to you: one with the pair, one with a Thruster Top alone.
  * Then it checks that Flight sees the pair as one engine pushing up with THRUST_FACTOR engine units
  * of thrust, and the lone top as no engine. Both are lifted 40 blocks up at full throttle for a
@@ -56,7 +56,7 @@ public final class ThrusterTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("test").requires(s -> s.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("test").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("thruster").executes(c -> start(c.getSource())))));
     }
 

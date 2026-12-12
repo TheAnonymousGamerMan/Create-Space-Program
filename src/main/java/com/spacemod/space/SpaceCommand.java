@@ -31,13 +31,13 @@ import java.util.List;
 /**
  * Test commands for the space dimension and its bubbles (feasibility tests F2-F4).
  *
- *   /spacemod space enter <body> <altitude> [inclination] [phase]   your ship into a circular orbit
- *   /spacemod space near <bubble> <dx> <dy> <dz> <dvx> <dvy> <dvz>   your ship next to a bubble's anchor
- *   /spacemod space approach <bubble> <distance> <speed> [ahead|behind|above|below]
+ *   /csp space enter <body> <altitude> [inclination] [phase]   your ship into a circular orbit
+ *   /csp space near <bubble> <dx> <dy> <dz> <dvx> <dvy> <dvz>   your ship next to a bubble's anchor
+ *   /csp space approach <bubble> <distance> <speed> [ahead|behind|above|below]
  *                                                     your ship that far from a bubble's anchor along its
  *                                                     orbit (or above/below it), closing in at speed
- *   /spacemod space exit [x y z]                                     your ship back to the Overworld, at rest
- *   /spacemod space status                                           bubbles, members, recent events
+ *   /csp space exit [x y z]                                     your ship back to the Overworld, at rest
+ *   /csp space status                                           bubbles, members, recent events
  *
  * "Your ship" = the one you sit in, stand on, or stand within 32 blocks of. Offsets and velocities
  * for "near" are canonical (ecliptic axes, m and m/s) relative to the bubble's anchor.
@@ -72,8 +72,8 @@ public final class SpaceCommand {
                 .then(Commands.literal("near").then(near))
                 .then(Commands.literal("exit").executes(c -> exit(c, null)).then(exitAt))
                 .then(Commands.literal("status").executes(SpaceCommand::status));
-        event.getDispatcher().register(Commands.literal("spacemod").then(space));
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("test").requires(s -> s.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("csp").then(space));
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("test").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("docking").executes(c -> dockingTest(c, 100, 2, "ahead", false))
                         .then(Commands.argument("distance", DoubleArgumentType.doubleArg(5, 5000)).executes(c -> dockingTest(c, DoubleArgumentType.getDouble(c, "distance"), 2, "ahead", false))
                                 .then(Commands.argument("speed", DoubleArgumentType.doubleArg(0.1, 100)).executes(c -> dockingTest(c, DoubleArgumentType.getDouble(c, "distance"), DoubleArgumentType.getDouble(c, "speed"), "ahead", false))
@@ -121,7 +121,7 @@ public final class SpaceCommand {
         if (space == null) return 0;
         BubbleData data = BubbleData.get(space);
         BubbleData.Bubble b = data.bubbles.get(IntegerArgumentType.getInteger(c, "bubble"));
-        if (b == null) { src.sendFailure(Component.literal("No such bubble (see /spacemod space status)")); return 0; }
+        if (b == null) { src.sendFailure(Component.literal("No such bubble (see /csp space status)")); return 0; }
         double t = com.spacemod.flight.Flight.time(space, 0);
         SolarSystem.State a = b.frame.anchorAt(t);
         D3 dr = new D3(DoubleArgumentType.getDouble(c, "dx"), DoubleArgumentType.getDouble(c, "dy"), DoubleArgumentType.getDouble(c, "dz"));
@@ -135,7 +135,7 @@ public final class SpaceCommand {
         ServerLevel space = space(src);
         if (space == null) return 0;
         BubbleData.Bubble b = BubbleData.get(space).bubbles.get(IntegerArgumentType.getInteger(c, "bubble"));
-        if (b == null) { src.sendFailure(Component.literal("No such bubble (see /spacemod space status)")); return 0; }
+        if (b == null) { src.sendFailure(Component.literal("No such bubble (see /csp space status)")); return 0; }
         double dist = DoubleArgumentType.getDouble(c, "distance"), speed = DoubleArgumentType.getDouble(c, "speed");
         Approach ap = approachState(space, b, dist, speed, direction);
         return place(src, space, ap.state(), ap.what());
@@ -385,7 +385,7 @@ public final class SpaceCommand {
         SolarSystem.State rel = st.rebase(ref);
         double r = rel.relR().length();
         if (r < ref.radius) {
-            src.sendFailure(Component.literal(String.format("That spot is %.0f m inside %s: pick another offset (e.g. /spacemod space approach).", ref.radius - r, ref.name)));
+            src.sendFailure(Component.literal(String.format("That spot is %.0f m inside %s: pick another offset (e.g. /csp space approach).", ref.radius - r, ref.name)));
             return false;
         }
         com.spacemod.orbit.Orbit o = com.spacemod.orbit.Orbit.of(ref.mu, rel.relR(), rel.relV());

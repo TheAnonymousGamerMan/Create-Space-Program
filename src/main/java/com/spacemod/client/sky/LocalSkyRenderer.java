@@ -454,7 +454,7 @@ public final class LocalSkyRenderer {
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
-    /** How many bodies (besides the paired one and the giants) the last frame drew, for /spacemod test sky. */
+    /** How many bodies (besides the paired one and the giants) the last frame drew, for /csp test sky. */
     public static volatile int lastBodies;
 
     /** The camera's canonical (solar-system) position: home's centre plus the camera over it. */
@@ -965,7 +965,7 @@ public final class LocalSkyRenderer {
 
     private static long lastStarLog;
     private static String lastStarDim = "";
-    /** How the sky was last drawn, for /spacemod sky (Dec 6: stars missing over the Nether). */
+    /** How the sky was last drawn, for /csp sky (Dec 6: stars missing over the Nether). */
     public static volatile String lastNote = "not drawn yet";
 
     /** Once a minute while stars should show: what was drawn, and the GL state around it. */

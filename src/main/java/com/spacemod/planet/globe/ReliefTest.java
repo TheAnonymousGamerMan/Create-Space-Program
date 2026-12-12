@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * /spacemod test relief (Dec 6): the maps' relief shading (ReliefGrid), which lights each planet's
+ * /csp test relief (Dec 6): the maps' relief shading (ReliefGrid), which lights each planet's
  * ridges in the orbit map from its globe survey. Checks that a grid built from a known pattern
  * gives that pattern back anywhere on the sphere (faces, edges, corners), that flat ground and
  * the sea shade 1, and that a slope facing the light is brighter and one facing away darker; then,
@@ -32,7 +32,7 @@ public final class ReliefTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("relief").executes(ReliefTest::run))));
     }

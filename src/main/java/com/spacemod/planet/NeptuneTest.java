@@ -25,7 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test neptune (Dec 6): Neptune, its rings and Triton.
+ * /csp test neptune (Dec 6): Neptune, its rings and Triton.
  *  - Neptune: a little smaller than Uranus (0.39 of Jupiter's radius) and a little heavier, beyond
  *    Uranus with the spheres of influence apart, its axis tilted 28.3 degrees, no dimension (orbit
  *    only) with the gas giants' air and push-back, deep blue clouds with a darker Great Dark Spot
@@ -45,7 +45,7 @@ public final class NeptuneTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("neptune").executes(NeptuneTest::run))));
     }

@@ -25,7 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test pluto (Dec 6): Pluto and Charon.
+ * /csp test pluto (Dec 6): Pluto and Charon.
  *  - Pluto: round the Sun beyond Neptune with the spheres of influence apart, its orbit tilted 17.1
  *    degrees out of the planets' plane, its axis 119.6 degrees from its orbit's pole, landable (a
  *    quarter of the Overworld's circumference, 0.62 m/s^2, airless), spinning once per Charon orbit
@@ -43,7 +43,7 @@ public final class PlutoTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("pluto").executes(PlutoTest::run))));
     }

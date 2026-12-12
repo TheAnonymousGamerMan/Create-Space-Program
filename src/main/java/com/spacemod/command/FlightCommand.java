@@ -14,15 +14,15 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 /**
- * /spacemod orbit                       the orbit of the ship you are on or piloting
- * /spacemod pregen [start [parallel] | restart | stop | status]  (op) generate every face chunk of this planet ahead of time
- * /spacemod orbit circular &lt;altitude&gt; [heading]  (op) put that ship into a circular orbit, heading east,
+ * /csp orbit                       the orbit of the ship you are on or piloting
+ * /csp pregen [start [parallel] | restart | stop | status]  (op) generate every face chunk of this planet ahead of time
+ * /csp orbit circular &lt;altitude&gt; [heading]  (op) put that ship into a circular orbit, heading east,
  *     or [heading] degrees from east towards north (90 = over the north pole)
- * /spacemod testship                    (op) build and assemble a small test rocket in front of you
- * /spacemod ships                       every spacecraft the server knows (loaded or not)
- * /spacemod ship locate &lt;id&gt;            where it is now (an unloaded coasting ship: where its orbit has taken it)
- * /spacemod ship recover &lt;id&gt;           (op) load it from wherever Sable holds it and set it down next to you
- * /spacemod orbit cycle &lt;ticks&gt; &lt;n&gt;     (op) on the ship you're on: alternately force physics / allow rails, n times
+ * /csp testship                    (op) build and assemble a small test rocket in front of you
+ * /csp ships                       every spacecraft the server knows (loaded or not)
+ * /csp ship locate &lt;id&gt;            where it is now (an unloaded coasting ship: where its orbit has taken it)
+ * /csp ship recover &lt;id&gt;           (op) load it from wherever Sable holds it and set it down next to you
+ * /csp orbit cycle &lt;ticks&gt; &lt;n&gt;     (op) on the ship you're on: alternately force physics / allow rails, n times
  */
 public final class FlightCommand {
     private FlightCommand() {}
@@ -33,7 +33,7 @@ public final class FlightCommand {
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("spacemod")
+        dispatcher.register(Commands.literal("csp")
                 .then(Commands.literal("orbit")
                         .executes(FlightCommand::info)
                         .then(Commands.literal("circular").requires(s -> s.hasPermission(2))
@@ -61,7 +61,7 @@ public final class FlightCommand {
                         .then(Commands.literal("recover").requires(s -> s.hasPermission(2))
                                 .then(Commands.argument("id", com.mojang.brigadier.arguments.StringArgumentType.word())
                                         .executes(FlightCommand::recover)))));
-        dispatcher.register(Commands.literal("spacemod").then(Commands.literal("orbit").then(Commands.literal("cycle")
+        dispatcher.register(Commands.literal("csp").then(Commands.literal("orbit").then(Commands.literal("cycle")
                 .requires(s -> s.hasPermission(2))
                 .then(Commands.argument("ticks", com.mojang.brigadier.arguments.IntegerArgumentType.integer(25, 72000))
                         .then(Commands.argument("count", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 1000))
@@ -81,14 +81,14 @@ public final class FlightCommand {
         net.minecraft.core.BlockPos base = p.blockPosition().relative(look, 4);
         int ground = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, base.getX(), base.getZ());
         base = new net.minecraft.core.BlockPos(base.getX(), ground + 1, base.getZ());
-        ServerSubLevel ship = buildTestShip(level, base, look);
+        ServerSubLevel ship = buildTestShip(level, base, look, 0, "creative_fluid_tank");
         if (ship == null) {
             ctx.getSource().sendFailure(Component.literal("Sable couldn't assemble the test ship."));
             return 0;
         }
         boolean noSeat = net.minecraft.core.registries.BuiltInRegistries.BLOCK
                 .get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("create", "white_seat")) == net.minecraft.world.level.block.Blocks.AIR;
-        ctx.getSource().sendSuccess(() -> Component.literal("Test rocket built " + (noSeat ? "(no Create seat found: add one)" : "")
+        ctx.getSource().sendSuccess(() -> Component.literal("Test rocket built with a Creative Fluid Tank of Rocket Fuel" + (noSeat ? " (no Create seat found: add one)" : "")
                 + ". Sit in the seat; R/F throttle, Z full, X cut, W/S A/D Q/E steer, O orbit map."), true);
         return 1;
     }
@@ -104,6 +104,12 @@ public final class FlightCommand {
 
     /** As buildTestShip, with up to 4 Reaction Wheels on the deck's corners (Dec 11, test wheels). */
     public static ServerSubLevel buildTestShip(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos base, net.minecraft.core.Direction look, int wheels) {
+        // Automated tests, especially FuelTest, need an exhaustible tank.
+        return buildTestShip(level, base, look, wheels, "fluid_tank");
+    }
+
+    private static ServerSubLevel buildTestShip(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos base,
+                                                net.minecraft.core.Direction look, int wheels, String tankId) {
         java.util.List<net.minecraft.core.BlockPos> blocks = new java.util.ArrayList<>();
         int[][] corners = {{-1, -1}, {1, 1}, {1, -1}, {-1, 1}};
         for (int i = 0; i < Math.min(4, wheels); i++)
@@ -122,7 +128,7 @@ public final class FlightCommand {
         set(level, blocks, base.relative(look).above(2), computer);
         // a Create Fluid Tank behind the seat (Dec 11, Rocket Fuel), filled once the ship is flying (Fuel.fillWhenFound)
         net.minecraft.world.level.block.Block tank = net.minecraft.core.registries.BuiltInRegistries.BLOCK
-                .get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("create", "fluid_tank"));
+                .get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("create", tankId));
         if (tank != net.minecraft.world.level.block.Blocks.AIR) set(level, blocks, base.relative(look.getOpposite()).above(2), tank.defaultBlockState());
         net.minecraft.core.BlockPos min = base.offset(-1, -1, -1), max = base.offset(1, 2, 1);
         ServerSubLevel ship = dev.ryanhcode.sable.api.SubLevelAssemblyHelper.assembleBlocks(level, base.above(), blocks,
@@ -137,7 +143,7 @@ public final class FlightCommand {
         list.add(pos);
     }
 
-    /** /spacemod ship fuel (Dec 11): fill every tank on the ship you're on with Rocket Fuel. */
+    /** /csp ship fuel (Dec 11): fill every tank on the ship you're on with Rocket Fuel. */
     private static int fuel(CommandContext<CommandSourceStack> ctx) {
         net.minecraft.server.level.ServerPlayer p = ctx.getSource().getPlayer();
         ServerSubLevel ship = p == null ? null : com.spacemod.flight.Flight.shipOf(p);
@@ -171,7 +177,7 @@ public final class FlightCommand {
         String key = com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "id");
         var found = com.spacemod.flight.SpacecraftRegistry.get(ctx.getSource().getServer()).find(key);
         if (found.size() != 1) {
-            ctx.getSource().sendFailure(Component.literal(found.isEmpty() ? "No spacecraft matches " + key + " (see /spacemod ship list)."
+            ctx.getSource().sendFailure(Component.literal(found.isEmpty() ? "No spacecraft matches " + key + " (see /csp ship list)."
                     : found.size() + " spacecraft match " + key + "; give more of the id."));
             return null;
         }
@@ -205,7 +211,7 @@ public final class FlightCommand {
                 var s = com.spacemod.orbit.Kepler.propagate(pf.mu, e.orbit().r(), e.orbit().v(), elapsed);
                 var loc = pf.fromInertial(s.r(), s.v(), t, null);
                 msg = String.format("Ship %s is unloaded and coasting: its orbit has it now at %.0f %.0f %.0f (%s), %.0f m up, %.1f m/s "
-                                + "(Pe %.0f m, Ap %s). Sable still holds it in chunk %s; /spacemod ship recover %s brings it to you.",
+                                + "(Pe %.0f m, Ap %s). Sable still holds it in chunk %s; /csp ship recover %s brings it to you.",
                         e.shortId(), loc.x(), loc.y(), loc.z(), planet == null ? "" : planet.formatLatLon(loc.x(), loc.z()),
                         s.r().length() - pf.radius, s.v().length(), o.rp - pf.radius,
                         o.closed() ? String.format("%.0f m", o.ra - pf.radius) : "escape",

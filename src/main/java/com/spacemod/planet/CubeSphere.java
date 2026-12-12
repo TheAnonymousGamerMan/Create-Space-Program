@@ -77,6 +77,12 @@ public final class CubeSphere {
                     CORNERS[i++] = new V3(a, b, c).normalize();
     }
 
+    // Face constants refer to the axes on CubeSphere. Defer enumeration until
+    // both classes are initialized, then reuse the same order for every lookup.
+    private static final class Faces {
+        private static final Face[] ALL = Face.values();
+    }
+
     private static final Map<Integer, CubeSphere> CACHE = new ConcurrentHashMap<>();
 
     public static CubeSphere of(int circumference) {
@@ -171,7 +177,7 @@ public final class CubeSphere {
     public Face nearestFace(double x, double z) {
         Face best = Face.E0;
         double bestD = Double.MAX_VALUE;
-        for (Face g : Face.values()) {
+        for (Face g : Faces.ALL) {
             double du = Math.max(0.0, Math.abs(u(g, x)) - 1.0);
             double dv = Math.max(0.0, Math.abs(v(g, z)) - 1.0);
             double d = du * du + dv * dv;
@@ -221,7 +227,7 @@ public final class CubeSphere {
     public Face faceOf(V3 p) {
         Face best = Face.E0;
         double bestDot = -2;
-        for (Face f : Face.values()) {
+        for (Face f : Faces.ALL) {
             double d = p.dot(f.n);
             if (d > bestDot) {
                 bestDot = d;
@@ -330,7 +336,7 @@ public final class CubeSphere {
     private Face neighbourAcross(Face from, V3 p) {
         Face best = null;
         double bestDot = -2;
-        for (Face f : Face.values()) {
+        for (Face f : Faces.ALL) {
             if (f == from) continue;
             double d = p.dot(f.n);
             if (d > bestDot) {

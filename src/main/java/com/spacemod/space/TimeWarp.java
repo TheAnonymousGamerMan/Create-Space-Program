@@ -384,7 +384,7 @@ public final class TimeWarp {
         return HandOff.dimensionOf(b) != null || com.spacemod.planet.GasGiant.is(b) ? HandOff.hUp(b) + 100 : 300;
     }
 
-    /** Last plans (for /spacemod test transfer): player -> plan. */
+    /** Last plans (for /csp test transfer): player -> plan. */
     static final java.util.Map<UUID, TransferPlanner.Plan> LAST_PLAN = new java.util.concurrent.ConcurrentHashMap<>();
 
     @SubscribeEvent
@@ -416,7 +416,7 @@ public final class TimeWarp {
             double wait = plan.nodeTime() - (c != null ? c.latestTime : 0);
             String msg = (plan.ok() ? "Plan to " + j.target() + ": " : "Plan to " + j.target() + " failed, your node is unchanged: ") + plan.note()
                     + (set ? String.format(" Node set in %s%s.", duration(wait),
-                    SpaceBubbles.isSpace(j.player().serverLevel()) ? " — warp to it with the > key or /spacemod warp to node" : "") : "");
+                    SpaceBubbles.isSpace(j.player().serverLevel()) ? " — warp to it with the > key or /csp warp to node" : "") : "");
             // a trip to another planet (Dec 10): course corrections on the way, by themselves
             SolarSystem.Body tb = Celestial.system().byName(j.target());
             // (from a planet only: a moon's way down to its planet needs none, Dec 10)
@@ -606,7 +606,7 @@ public final class TimeWarp {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("warp")
                         .then(Commands.literal("stop").executes(c -> say(c, request(c.getSource().getPlayerOrException(), 1, "", 0))))
                         .then(Commands.literal("status").executes(TimeWarp::status))

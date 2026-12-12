@@ -60,7 +60,7 @@ public final class Craft {
     public boolean autoBurn, autoBurning;
     double burnAssist; // estimated forward delta-v from drag over one powered tick
     public byte autoState;
-    /** The last auto burn, for /spacemod test autoburn: when it started, the node's delta-v and how far off it ended (m/s). */
+    /** The last auto burn, for /csp test autoburn: when it started, the node's delta-v and how far off it ended (m/s). */
     public double autoStartT = Double.NaN, autoDoneDv = Double.NaN, autoDoneOff = Double.NaN;
     /** Hold target as a unit world (grid) direction, refreshed every tick; null when there is none. */
     public D3 holdWorld;
@@ -146,7 +146,7 @@ public final class Craft {
     public org.joml.Matrix3d railsAttitude;
     public double railsMaxDrift;
     public int railsTeleports;
-    // ---- repeated rails on/off test (/spacemod orbit cycle)
+    // ---- repeated rails on/off test (/csp orbit cycle)
     public int cycleTicks, cycleLeft, cycleCounter;
     public boolean forcePhysics;
     /** Set when Sable moves this ship to a holding chunk (unloaded rather than destroyed). */

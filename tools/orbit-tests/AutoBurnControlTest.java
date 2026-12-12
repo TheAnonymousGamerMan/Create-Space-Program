@@ -1,7 +1,7 @@
 import com.spacemod.orbit.AutoBurnControl;
 import com.spacemod.orbit.D3;
 
-/** Offline pulse tests. The in-game /spacemod test autoburn also exercises steering and Sable. */
+/** Offline pulse tests. The in-game /csp test autoburn also exercises steering and Sable. */
 public class AutoBurnControlTest {
     private static final D3 UP = new D3(0, 1, 0);
     private static final double A = 74.07, DT = 0.05;

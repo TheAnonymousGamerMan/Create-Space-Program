@@ -14,7 +14,11 @@ try {
 $libs = Get-Content build/moddev/clientLegacyClasspath.txt | Where-Object {$_ -match '\\(lwjgl(-glfw|-opengl)?|fastutil|joml|guava|datafixerupper|commons-lang3|brigadier|logging|slf4j-api|bus|loader)\\' -and $_ -notmatch 'natives-windows-(arm64|x86)' }
 $cp = 'build/glsl-test.jar;build/classes/java/main;build/moddev/artifacts/*;' + ($libs -join ';')
 $classes = New-Item -ItemType Directory -Force -Path build/shader-tests
-javac -proc:none -cp $cp -d $classes.FullName tools/shader-tests/CornerBoundsTest.java
+javac -proc:none -cp $cp -d $classes.FullName tools/shader-tests/CornerBoundsTest.java tools/shader-tests/CurvedBoundsTest.java tools/shader-tests/CloudGridTest.java
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+java -cp "$($classes.FullName);$cp" com.spacemod.client.weather.CloudGridTest
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+java -cp "$($classes.FullName);$cp" com.spacemod.client.globe.CurvedBoundsTest
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 java -cp "$($classes.FullName);$cp" com.spacemod.client.corner.CornerBoundsTest
 if ($LASTEXITCODE) { exit $LASTEXITCODE }

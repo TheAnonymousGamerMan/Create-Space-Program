@@ -106,14 +106,14 @@ public final class WeatherClient {
     }
 
     private static void commands(RegisterClientCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("weather").then(Commands.literal("map").executes(c -> {
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("weather").then(Commands.literal("map").executes(c -> {
             Minecraft mc = Minecraft.getInstance();
             mc.tell(() -> mc.setScreen(new WeatherMapScreen()));
             return 1;
         }))));
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("test").then(Commands.literal("metar")
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("test").then(Commands.literal("metar")
                 .executes(c -> metarTest(m -> c.getSource().sendSystemMessage(net.minecraft.network.chat.Component.literal(m)))))));
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("test").then(Commands.literal("clouds")
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("test").then(Commands.literal("clouds")
                 .executes(c -> CloudRenderer.test(m -> c.getSource().sendSystemMessage(m))))));
     }
 
@@ -221,7 +221,7 @@ public final class WeatherClient {
                 sf.fog(), sf.fogKind(), cover, base, top, ground, sf.airT(), sf.dewpoint(), 1013 + l.pressure(), tendency, sf.surfaceT(), sf.fogTopY());
     }
 
-    /** /spacemod test metar: made-up METAR lines read back (MetarChecks), and the observation where you stand checked against the weather there. */
+    /** /csp test metar: made-up METAR lines read back (MetarChecks), and the observation where you stand checked against the weather there. */
     private static int metarTest(java.util.function.Consumer<String> say) {
         java.util.List<String> lines = new java.util.ArrayList<>(), problems = new java.util.ArrayList<>();
         com.spacemod.weather.MetarChecks.run(lines, problems);

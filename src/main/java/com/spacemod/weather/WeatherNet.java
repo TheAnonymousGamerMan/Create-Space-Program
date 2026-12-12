@@ -62,7 +62,7 @@ public final class WeatherNet {
         }
     }
 
-    /** Server to client, for /spacemod test weather multiplayer: "say what you are showing". */
+    /** Server to client, for /csp test weather multiplayer: "say what you are showing". */
     public record Probe(int token) implements CustomPacketPayload {
         public static final Type<Probe> TYPE = new Type<>(SpaceMod.id("weather_probe"));
         public static final StreamCodec<FriendlyByteBuf, Probe> CODEC = StreamCodec.of(
@@ -239,7 +239,7 @@ public final class WeatherNet {
         }
     }
 
-    /** Server to client, /spacemod test weather forecast: "say which forecast you hold, and your +1 h rain at this place". */
+    /** Server to client, /csp test weather forecast: "say which forecast you hold, and your +1 h rain at this place". */
     public record ForecastProbe(int token, double x, double y, double z) implements CustomPacketPayload {
         public static final Type<ForecastProbe> TYPE = new Type<>(SpaceMod.id("weather_forecast_probe"));
         public static final StreamCodec<FriendlyByteBuf, ForecastProbe> CODEC = StreamCodec.of(
@@ -307,7 +307,7 @@ public final class WeatherNet {
     }
 
     /**
-     * Server to client, for /spacemod test weather chart: "say what chart you hold, and your arrival
+     * Server to client, for /csp test weather chart: "say what chart you hold, and your arrival
      * estimates at this place" (body-fixed unit vector: where the player stood when the test began).
      */
     public record ChartProbe(int token, double x, double y, double z) implements CustomPacketPayload {

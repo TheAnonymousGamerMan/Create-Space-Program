@@ -16,12 +16,12 @@ import java.util.List;
 /**
  * Debug controls for fronts and pressure systems (W2):
  * <pre>
- * /spacemod weather front cold|warm|stationary [contrast] [hours]   a front through you
- * /spacemod weather front occluded [contrast]                        a mature occluded low beside you
- * /spacemod weather low|high [hPa]                                   a low or high centred on you
- * /spacemod weather squall                                           a squall line through you
- * /spacemod weather fronts                                           what's on the planet, nearest first
- * /spacemod weather fronts clear                                     removes every front and squall line
+ * /csp weather front cold|warm|stationary [contrast] [hours]   a front through you
+ * /csp weather front occluded [contrast]                        a mature occluded low beside you
+ * /csp weather low|high [hPa]                                   a low or high centred on you
+ * /csp weather squall                                           a squall line through you
+ * /csp weather fronts                                           what's on the planet, nearest first
+ * /csp weather fronts clear                                     removes every front and squall line
  * </pre>
  * Cold fronts get their cold air to the west (they move east), warm fronts to the east,
  * stationary fronts poleward. Hours are weather hours (50 real seconds each).
@@ -32,7 +32,7 @@ public final class FrontCommand {
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
         var contrast = DoubleArgumentType.doubleArg(1, 20);
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("weather")
                         .then(Commands.literal("front").requires(s -> s.hasPermission(2))
                                 .then(kind("cold", Fronts.COLD, contrast))
@@ -88,7 +88,7 @@ public final class FrontCommand {
             s.freeFronts.add(Fronts.free(kind, d, FrontChecks.coldSides(lat(d))[kind], 0.5, contrast, hours + 1, id[0], u));
         });
         String side = kind == Fronts.COLD ? "cold air to the west, moving east" : kind == Fronts.WARM ? "cold air to the east, warm air pushing east into it" : "cold air on the polar side, barely moving";
-        say(src, String.format("A %s front through you (#%d): %.0f C contrast, %s, for %.0f weather hours (%.0f real minutes). /spacemod weather fronts lists it; /spacemod weather fronts clear removes it.%s",
+        say(src, String.format("A %s front through you (#%d): %.0f C contrast, %s, for %.0f weather hours (%.0f real minutes). /csp weather fronts lists it; /csp weather fronts clear removes it.%s",
                 Fronts.NAMES[kind], id[0], contrast, side, hours, hours * 50 / 60, belt(d)));
         return 1;
     }

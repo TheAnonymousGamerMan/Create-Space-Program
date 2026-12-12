@@ -19,7 +19,7 @@ public final class SkyCommand {
             "waxing crescent", "first quarter", "waxing gibbous"};
 
     public static void register(RegisterClientCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("sky")
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("sky")
                 .executes(c -> say(describe()))
                 .then(Commands.literal("offset").then(Commands.argument("hours", DoubleArgumentType.doubleArg(-48, 48)).executes(c -> {
                     double h = DoubleArgumentType.getDouble(c, "hours");

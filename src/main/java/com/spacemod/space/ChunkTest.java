@@ -23,7 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test chunks [speed] [altitude]: can the server keep chunks ready under a craft flying
+ * /csp test chunks [speed] [altitude]: can the server keep chunks ready under a craft flying
  * low over the planet at orbital speed?
  *
  * A simulated player (TestBots) flies a straight line across the cube face you are on, in the
@@ -59,7 +59,7 @@ public final class ChunkTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("test").requires(s -> s.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("test").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("chunks").executes(c -> start(c.getSource(), -1, 300))
                         .then(Commands.argument("speed", DoubleArgumentType.doubleArg(5, 2000))
                                 .executes(c -> start(c.getSource(), DoubleArgumentType.getDouble(c, "speed"), 300))
@@ -190,7 +190,7 @@ public final class ChunkTest {
         say(r, String.format("  in all: %d chunks generated, %d from disk; server tick %.1f ms on average, %.1f ms worst; holes near it in %d of %d ticks (at most %d at once)",
                 r.generated, r.fromDisk, avg, r.worstTickNanos / 1e6, r.holeTicks, Math.max(0, r.tick - WARMUP_TICKS), r.worstHoles));
         if (r.holeTicks > 0) r.problems.add(String.format("chunks within %d of the craft weren't loaded in %d ticks (at most %d at once)%s",
-                INNER, r.holeTicks, r.worstHoles, r.generated > r.fromDisk ? ": most chunks had to be generated (the planet isn't pregenerated here, /spacemod pregen status)" : ""));
+                INNER, r.holeTicks, r.worstHoles, r.generated > r.fromDisk ? ": most chunks had to be generated (the planet isn't pregenerated here, /csp pregen status)" : ""));
         if (avg > 50) r.problems.add(String.format("the server tick averaged %.1f ms (over 50 ms: the server falls behind)", avg));
         if (r.problems.isEmpty()) say(r, "Chunk test PASSED.");
         else {
@@ -199,7 +199,7 @@ public final class ChunkTest {
         }
     }
 
-    /** Stopped by /spacemod test stop. */
+    /** Stopped by /csp test stop. */
     public static boolean stop() {
         Run r = run;
         if (r == null) return false;

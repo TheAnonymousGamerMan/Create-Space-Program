@@ -1,5 +1,6 @@
 package com.spacemod.flight;
 
+import com.simibubi.create.content.fluids.tank.CreativeFluidTankBlockEntity.CreativeSmartFluidTank;
 import com.spacemod.SpaceMod;
 import com.spacemod.content.SpaceFluids;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -55,7 +56,7 @@ public final class Fuel {
                 SpaceMod.LOGGER.info("[fuel] ship {}: filled its tanks with {} mB of Rocket Fuel", ship.getUniqueId().toString().substring(0, 8), put);
             }
         }
-        boolean free = c.freeFuel || !FlightConfig.FUEL_REQUIRED.get();
+        boolean free = c.freeFuel || !FlightConfig.FUEL_REQUIRED.get() || hasCreativeFuel(c.fuelTanks);
         long[] ac = amount(c.fuelTanks);
         c.fuel = ac[0];
         c.fuelCapacity = ac[1];
@@ -84,6 +85,13 @@ public final class Fuel {
             }
         }
         return out;
+    }
+
+    private static boolean hasCreativeFuel(List<IFluidHandler> tanks) {
+        for (IFluidHandler h : tanks)
+            if (h instanceof CreativeSmartFluidTank tank && tank.getFluid().is(SpaceFluids.ROCKET_FUEL.get()))
+                return true;
+        return false;
     }
 
     /** Rocket Fuel in the tanks and their room for it (mB): tanks holding something else don't count. */
@@ -116,8 +124,17 @@ public final class Fuel {
     public static int fill(List<IFluidHandler> tanks) {
         int put = 0;
         if (tanks == null) return 0;
-        for (IFluidHandler h : tanks)
-            put += h.fill(new FluidStack(SpaceFluids.ROCKET_FUEL.get(), 1_000_000), IFluidHandler.FluidAction.EXECUTE);
+        for (IFluidHandler h : tanks) {
+            // Create's creative handler accepts fill requests without selecting a fluid.
+            if (h instanceof CreativeSmartFluidTank tank) {
+                if (tank.getFluid().isEmpty()) {
+                    tank.setContainedFluid(new FluidStack(SpaceFluids.ROCKET_FUEL.get(), 1));
+                    put += tank.getFluidAmount();
+                }
+            } else {
+                put += h.fill(new FluidStack(SpaceFluids.ROCKET_FUEL.get(), 1_000_000), IFluidHandler.FluidAction.EXECUTE);
+            }
+        }
         return put;
     }
 

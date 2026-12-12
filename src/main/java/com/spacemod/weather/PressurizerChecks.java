@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.function.DoubleFunction;
 
 /**
- * The checks behind /spacemod test weather pressurizers that run on copies (never the live weather):
+ * The checks behind /csp test weather pressurizers that run on copies (never the live weather):
  * <ol>
  * <li>how deep one pressurizer asks for at 16, 64 and 256 RPM;</li>
  * <li>grouping: two lows close together make one deeper system, a low and a high together weaken

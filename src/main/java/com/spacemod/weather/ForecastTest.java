@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * /spacemod test weather forecast (W4):
+ * /csp test weather forecast (W4):
  * <ol>
  * <li>-3. ForecastChecks on copies in the background: the live state and its random numbers
  *     untouched, the forecast's own repeatable random stream, frame labels, and skill against the
@@ -52,7 +52,7 @@ public final class ForecastTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("weather").then(Commands.literal("forecast").executes(ForecastTest::start)))));
     }
@@ -157,7 +157,7 @@ public final class ForecastTest {
         if ((r.checksSaid && r.probeSaid && r.verifyDone) || timedOut) {
             run = null;
             if (!r.checksSaid) r.problems.add("the background checks didn't finish");
-            if (r.verify == null) r.problems.add("no live forecast was issued (weather frozen? /spacemod weather resume)");
+            if (r.verify == null) r.problems.add("no live forecast was issued (weather frozen? /csp weather resume)");
             else if (!r.verifyDone) r.problems.add("the live weather didn't reach the forecast's +1 h in 3 minutes");
             String verdict = r.problems.isEmpty() ? "Weather forecast test PASSED" : "Weather forecast test found problems: " + String.join("; ", r.problems);
             say(r.src, verdict + String.format(" (%.0f s)", (System.currentTimeMillis() - r.started) / 1000.0));

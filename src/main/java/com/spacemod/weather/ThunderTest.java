@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * /spacemod test weather thunderstorms: thunderstorms need lift, instability and moisture, all
+ * /csp test weather thunderstorms: thunderstorms need lift, instability and moisture, all
  * three (StormIngredients, on made-up air and on a copy of a day of this planet's weather, in the
  * background), plus the three ingredients where you stand now.
  */
@@ -28,7 +28,7 @@ public final class ThunderTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("weather").then(Commands.literal("thunderstorms").executes(ThunderTest::start)))));
     }

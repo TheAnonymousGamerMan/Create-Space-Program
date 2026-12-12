@@ -249,11 +249,12 @@ public abstract class ChunkMapMixin {
         int pcx = Math.floorDiv((int) Math.floor(v.clientX), 16), pcz = Math.floorDiv((int) Math.floor(v.clientZ), 16);
         if (view != null) {
             // An identity cell can be on the far side of a face change from the
-            // server player. Hold it at FULL until vanilla owns the whole view.
+            // server player. ChunkHolder.getChunkToSend requires a ticking chunk,
+            // so a FULL-only ticket can leave it loaded but never deliverable.
             boolean folded = view.cells().values().stream().anyMatch(c -> !c.isIdentity());
             for (Cell c : view.cells().values()) {
                 if (c.isIdentity() && !all) {
-                    if (folded) want.putIfAbsent(c.canonicalChunk(), 0);
+                    if (folded) want.putIfAbsent(c.canonicalChunk(), 1);
                     continue;
                 }
                 long cc = c.clientChunk();

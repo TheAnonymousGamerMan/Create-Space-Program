@@ -14,6 +14,15 @@ tasks.named('wrapper', Wrapper).configure {
     distributionType = Wrapper.DistributionType.BIN
 }
 
+// NeoForge loads classes lazily from disk throughout a development session.
+// A concurrent incremental build can temporarily remove a nested class just
+// as a ship changes dimensions. Keep standalone client launches independent
+// of build/ (including clean), without moving saves or release artifacts.
+def requestedTasks = gradle.startParameter.taskNames.collect { it.tokenize(':').last() }
+if (requestedTasks.size() == 1 && requestedTasks[0] in ['runClient', 'runClient2']) {
+    layout.buildDirectory.set(layout.projectDirectory.dir(".gradle/spacemod-${requestedTasks[0]}"))
+}
+
 version = mod_version
 group = mod_group_id
 
@@ -62,7 +71,7 @@ repositories {
 }
 
 base {
-    archivesName = mod_id
+    archivesName = 'create-space-program'
 }
 
 // Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.
@@ -87,8 +96,18 @@ neoForge {
             client()
             // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
-            // Sable/Aeronautics physics needs some headroom
-            jvmArguments.addAll('-Xmx16G')
+            // Exercise the Windows mouse fix on runClient. The saved client option wins.
+            systemProperty 'spacemod.batchMouseDefault', 'true'
+            // Java 21 dev client only. The 16G ZGC trial caused memory pressure
+            // during initial meshing at 32 chunks on the 32 GiB Windows test PC.
+            def windowsX64 = System.getProperty('os.name').startsWith('Windows') &&
+                    System.getProperty('os.arch') in ['amd64', 'x86_64']
+            def lowPause = providers.gradleProperty('lowPauseClient').map { it.toBoolean() }.getOrElse(windowsX64)
+            if (lowPause) {
+                jvmArguments.addAll('-Xmx8G', '-XX:+UseZGC', '-XX:+ZGenerational')
+            } else {
+                jvmArguments.addAll('-Xmx16G')
+            }
         }
 
         server {
@@ -215,7 +234,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
     inputs.properties replaceProperties
     expand replaceProperties
     from "src/main/templates"
-    into "build/generated/sources/modMetadata"
+    into layout.buildDirectory.dir('generated/sources/modMetadata')
 }
 // Include the output of "generateModMetadata" as an input directory for the build
 // this works with both building through Gradle and the IDE.

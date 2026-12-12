@@ -289,7 +289,7 @@ public final class GlobeRenderer {
         return p;
     }
 
-    /** What the last frame hid behind a giant, for /spacemod test sky. */
+    /** What the last frame hid behind a giant, for /csp test sky. */
     public static volatile String lastOcclusion = "none";
 
     /** The cap of a sphere (centre dist along unit d from the camera, radius r) seen from the camera, depth only. */
@@ -762,7 +762,7 @@ public final class GlobeRenderer {
     static final float SKIRT = 0.96F;
 
     /**
-     * For /spacemod test globe: the mesh as last built. Heights range, and the largest height step
+     * For /csp test globe: the mesh as last built. Heights range, and the largest height step
      * between neighbouring faces along their shared edges (the skirts must cover it).
      */
     static void test(java.util.List<String> lines, java.util.List<String> problems) {

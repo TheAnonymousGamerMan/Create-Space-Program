@@ -124,14 +124,21 @@ public final class CornerFan {
      * edge), just over 270 means 270. Without this, such a vertex is drawn 135 degrees away.
      */
     public static double realAngle(View v, double x, double z) {
-        double t = mod(Math.atan2(z - v.apexZ(), x - v.apexX()) - v.gapEnd(), TWO_PI);
+        return realAngle(Math.atan2(z - v.apexZ(), x - v.apexX()), v.gapEnd());
+    }
+
+    private static double realAngle(double psi, double gapEnd) {
+        double t = mod(psi - gapEnd, TWO_PI);
         if (t > CONE) t = t > CONE + Math.PI / 4 ? t - TWO_PI : CONE;
         return Math.max(t, 0.0);
     }
 
     /** Real angle relative to the player's, wrapped into (-135, 135] deg. */
     public double alpha(View v, double x, double z) {
-        double a = realAngle(v, x, z) - realAngle(v, v.eyeX(), v.eyeZ());
+        return relative(realAngle(v, x, z) - realAngle(v, v.eyeX(), v.eyeZ()));
+    }
+
+    private static double relative(double a) {
         if (a > BACK) a -= CONE;
         else if (a <= -BACK) a += CONE;
         return a;
@@ -142,18 +149,80 @@ public final class CornerFan {
         double a = alpha(v, x, z);
         double psi = Math.atan2(z - v.apexZ(), x - v.apexX());
         double psiP = Math.atan2(v.eyeZ() - v.apexZ(), v.eyeX() - v.apexX());
+        return turn(a, psi, psiP);
+    }
+
+    private double turn(double a, double psi, double psiP) {
         double t = mod(psiP + g(a) - psi + Math.PI, TWO_PI) - Math.PI;
         // Exactly zero in the player's sector (unless that sector reaches past the gap, where the
         // land is brought round from the other side of the gap).
         return Math.abs(t) < 1e-9 ? 0.0 : t;
     }
 
+    /** Thread-confined lookup for section samples on the four-block grid.
+     * Only the point's angle relative to the apex survives eye and gap changes. */
+    public static final class GridAngles {
+        private static final int LIMIT = 256;
+        private final double[][] rows = new double[2 * LIMIT + 1][];
+
+        private double angle(double x, double z) {
+            int ix = (int)x >> 2, iz = (int)z >> 2;
+            if (ix < -LIMIT || ix > LIMIT || iz < -LIMIT || iz > LIMIT
+                    || x != ix * 4 || z != iz * 4 || z == 0)
+                return Math.atan2(z, x);
+            double[] row = rows[ix + LIMIT];
+            if (row == null) rows[ix + LIMIT] = row = new double[2 * LIMIT + 1];
+            double psi = row[iz + LIMIT];
+            if (psi == 0) row[iz + LIMIT] = psi = Math.atan2(z, x);
+            return psi;
+        }
+    }
+
+    /** Reuse the eye and gap angles across all samples of one terrain view. */
+    public final class Projection {
+        private final View view;
+        private final GridAngles grid;
+        private final double gapEnd, eyeAngle, eyeReal;
+
+        public Projection(View view) {
+            this(view, null);
+        }
+
+        public Projection(View view, GridAngles grid) {
+            this.view = view;
+            this.grid = grid;
+            gapEnd = view.gapEnd();
+            eyeAngle = Math.atan2(view.eyeZ() - view.apexZ(), view.eyeX() - view.apexX());
+            eyeReal = realAngle(eyeAngle, gapEnd);
+        }
+
+        public double turn(double x, double z) {
+            double dx = x - view.apexX(), dz = z - view.apexZ();
+            double psi = grid == null ? Math.atan2(dz, dx) : grid.angle(dx, dz);
+            return CornerFan.this.turn(relative(realAngle(psi, gapEnd) - eyeReal), psi, eyeAngle);
+        }
+
+        public void warp(double x, double z, double[] out) {
+            rotate(view, x, z, turn(x, z), out);
+        }
+    }
+
     /** Where client point (x, z) is drawn (screen = world-render coordinates). */
     public double[] warp(View v, double x, double z) {
-        double t = turn(v, x, z);
-        if (t == 0.0) return new double[]{x, z};
+        double[] out = new double[2];
+        rotate(v, x, z, turn(v, x, z), out);
+        return out;
+    }
+
+    private static void rotate(View v, double x, double z, double t, double[] out) {
+        if (t == 0.0) {
+            out[0] = x;
+            out[1] = z;
+            return;
+        }
         double dx = x - v.apexX(), dz = z - v.apexZ(), c = Math.cos(t), s = Math.sin(t);
-        return new double[]{v.apexX() + c * dx - s * dz, v.apexZ() + s * dx + c * dz};
+        out[0] = v.apexX() + c * dx - s * dz;
+        out[1] = v.apexZ() + s * dx + c * dz;
     }
 
     /** The client point drawn at screen point (x, z): never in the gap. */

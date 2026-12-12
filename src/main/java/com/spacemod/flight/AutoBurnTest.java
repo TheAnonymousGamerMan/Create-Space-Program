@@ -21,7 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test autoburn (Dec 5): the auto burn flies a maneuver node to its exact delta-v. It
+ * /csp test autoburn (Dec 5): the auto burn flies a maneuver node to its exact delta-v. It
  * builds the test rocket next to you, throws it 60 blocks up (climbing at 12 m/s, rocket
  * pointing up), sets a node 3 s ahead of 6 m/s straight up (along the radius, not "radial", which
  * is square to the velocity: nearly level while climbing; so little turning is needed)
@@ -49,7 +49,7 @@ public final class AutoBurnTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("test").requires(s -> s.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("test").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("autoburn").executes(c -> start(c.getSource())))));
     }
 

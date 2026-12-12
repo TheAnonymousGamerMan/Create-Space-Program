@@ -38,14 +38,25 @@ public abstract class SnapshotInterpolatorMixin {
 
     /** After the frame-shift correction: a snapshot far from the last one is a teleport (drop the older ones). */
     @Unique
-    private void spacemod$dropAcrossJump(Pose3dc data) {
+    private void spacemod$dropAcrossJump(int gameTick, Pose3dc data, CallbackInfo ci) {
         SubLevelSnapshotInterpolator in = (SubLevelSnapshotInterpolator) (Object) this;
-        if (in.buffer.isEmpty() || data == null) return;
-        Pose3dc last = in.buffer.get(in.buffer.size() - 1).pose();
-        double d = last.position().distance(data.position());
-        if (d <= SPACEMOD_JUMP) return;
-        in.buffer.clear();
-        spacemod$log("snapshot", d);
+        if (data == null) return;
+        synchronized (in.buffer) {
+            var last = in.buffer.isEmpty() ? null : in.buffer.getLast();
+            Pose3dc previous = last == null ? in.getInterpolatedPose() : last.pose();
+            double d = previous.position().distance(data.position());
+            if (d <= SPACEMOD_JUMP) return;
+            if (last != null && gameTick < last.gameTick()) {
+                ci.cancel();
+                return;
+            }
+            // Sable can discard a single sample older than six ticks before it
+            // ever displays it. A sleeping ship may never send a second one.
+            in.buffer.clear();
+            if (in.getInterpolatedPose() instanceof dev.ryanhcode.sable.companion.math.Pose3d running)
+                running.set(data);
+            spacemod$log("snapshot", d);
+        }
     }
 
     @Inject(method = "setFirstPoses", at = @At("HEAD"), cancellable = true)
@@ -72,9 +83,9 @@ public abstract class SnapshotInterpolatorMixin {
 
     @Inject(method = "receiveSnapshot", at = @At("HEAD"), cancellable = true)
     private void spacemod$shiftLate(int gameTick, Pose3dc data, CallbackInfo ci) {
-        if (spacemod$inner) { spacemod$dropAcrossJump(data); return; } // the shifted re-call
+        if (spacemod$inner) { spacemod$dropAcrossJump(gameTick, data, ci); return; } // the shifted re-call
         Pose3dc moved = FrameShiftClient.lateSnapshot((SubLevelSnapshotInterpolator) (Object) this, data);
-        if (moved == null) { spacemod$dropAcrossJump(data); return; }
+        if (moved == null) { spacemod$dropAcrossJump(gameTick, data, ci); return; }
         ci.cancel();
         spacemod$inner = true;
         try {

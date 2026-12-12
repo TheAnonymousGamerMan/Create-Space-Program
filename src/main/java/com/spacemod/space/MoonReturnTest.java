@@ -19,7 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test moonreturn (Dec 10): plans from a moon down to its planet (Moon -> Overworld,
+ * /csp test moonreturn (Dec 10): plans from a moon down to its planet (Moon -> Overworld,
  * Io -> Jupiter, Charon -> Pluto, Triton -> Neptune...), which used to be refused. For every moon:
  * the plan's first stop must be the planet itself, the plan must be found from a low orbit round
  * the moon, and an independent coast of its burn must leave the moon and come down to the aimed
@@ -33,7 +33,7 @@ public final class MoonReturnTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("moonreturn").executes(MoonReturnTest::run))));
     }

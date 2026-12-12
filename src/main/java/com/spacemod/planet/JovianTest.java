@@ -25,7 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test jovian (Dec 6): Jupiter's moons Io, Europa, Ganymede and Callisto as worlds of
+ * /csp test jovian (Dec 6): Jupiter's moons Io, Europa, Ganymede and Callisto as worlds of
  * their own. For each: its dimension (round, half the Overworld's circumference), gravity (ships,
  * players, orbits), its orbit round Jupiter (inside Jupiter's sphere of influence, clear of its
  * neighbours), the tidal lock (Jupiter stays put in its sky), its solar day, airless, a hand-off
@@ -39,7 +39,7 @@ public final class JovianTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("jovian").executes(JovianTest::run))));
     }

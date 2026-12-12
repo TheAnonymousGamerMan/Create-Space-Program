@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The made-up-weather checks behind /spacemod test weather warnings (no simulation):
+ * The made-up-weather checks behind /csp test weather warnings (no simulation):
  * <ol>
  * <li>each hazard from its own cell weather: a thunderstorm, heavy rain, light rain, snow, thick
  *     fog and clear air;</li>

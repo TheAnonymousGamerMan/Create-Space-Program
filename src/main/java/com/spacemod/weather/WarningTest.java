@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * /spacemod test weather warnings (W5):
+ * /csp test weather warnings (W5):
  * <ol>
  * <li>-4. WarningChecks on made-up weather: hazards, radius, forecast strengths, no flicker;</li>
  * <li>5. setting a warning the way the radar's screen does: allowed values are taken, values not
@@ -59,7 +59,7 @@ public final class WarningTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("weather").then(Commands.literal("warnings").executes(WarningTest::start)))));
     }
@@ -122,7 +122,7 @@ public final class WarningTest {
         Run r = run;
         if (r == null) return;
         r.ticks++;
-        if (r.ticks > 20 * 120) { r.problems.add("the test took over 2 minutes (weather frozen? /spacemod weather resume)"); finish(r); return; }
+        if (r.ticks > 20 * 120) { r.problems.add("the test took over 2 minutes (weather frozen? /csp weather resume)"); finish(r); return; }
         WeatherRadarBlockEntity be = r.level.getBlockEntity(r.radar) instanceof WeatherRadarBlockEntity x ? x : null;
         if (be == null) { r.problems.add("the radar's block entity is gone"); finish(r); return; }
         int out = be.warningOutput();

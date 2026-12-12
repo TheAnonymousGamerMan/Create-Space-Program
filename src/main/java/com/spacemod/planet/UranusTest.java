@@ -25,7 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test uranus (Dec 6): Uranus on its side, its rings and its five big moons.
+ * /csp test uranus (Dec 6): Uranus on its side, its rings and its five big moons.
  *  - Uranus: smaller than Saturn (0.4 of Jupiter's radius), beyond Saturn with the spheres of
  *    influence apart, its axis tipped 98 degrees, no dimension (orbit only) with the gas giants'
  *    air and push-back, pale cyan clouds, the planner to it from the Overworld.
@@ -44,7 +44,7 @@ public final class UranusTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("uranus").executes(UranusTest::run))));
     }

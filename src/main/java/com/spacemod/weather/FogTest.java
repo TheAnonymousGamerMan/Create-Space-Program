@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.function.DoubleUnaryOperator;
 
 /**
- * /spacemod test weather fog:
+ * /csp test weather fog:
  * <ol>
  * <li>each fog rule on its own, through controlled hours (the same code the simulation runs, with
  *     default fog settings): radiation fog forms on a clear calm humid night and thins gradually
@@ -46,7 +46,7 @@ public final class FogTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("weather").then(Commands.literal("fog").executes(FogTest::start)))));
     }
@@ -140,7 +140,7 @@ public final class FogTest {
         if (r == null) return;
         r.ticks++;
         if (r.w.stepsDone <= r.startSteps) {
-            if (r.ticks > 400) { r.problems.add("no weather step came within 20 s (frozen? /spacemod weather resume)"); finish(r); }
+            if (r.ticks > 400) { r.problems.add("no weather step came within 20 s (frozen? /csp weather resume)"); finish(r); }
             return;
         }
         Surface s = r.w.surface(r.player.getX(), r.player.getZ());
@@ -155,7 +155,7 @@ public final class FogTest {
             if (s.fogTopY() <= s.groundY()) r.problems.add("the fog has no depth");
             if (s.visibility() > 80) r.problems.add(String.format("visibility %.0f blocks in thick fog", s.visibility()));
         }
-        say(r.src, "     (the fog stays 2 real minutes: look around, and fly up out of it; /spacemod weather unforce ends it)");
+        say(r.src, "     (the fog stays 2 real minutes: look around, and fly up out of it; /csp weather unforce ends it)");
         finish(r);
     }
 

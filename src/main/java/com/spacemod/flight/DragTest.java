@@ -24,7 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test drag: air drag on a spacecraft, measured (Nov 29).
+ * /csp test drag: air drag on a spacecraft, measured (Nov 29).
  *
  * Builds the test rocket next to you and throws it, in physics mode, through the air at set
  * altitudes and speeds (world-frame velocity, so relative to the air, which turns with the planet
@@ -63,7 +63,7 @@ public final class DragTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("test").requires(s -> s.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("test").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("drag").executes(c -> start(c.getSource())))));
     }
 

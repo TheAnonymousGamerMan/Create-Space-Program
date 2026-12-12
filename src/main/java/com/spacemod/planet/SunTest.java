@@ -25,7 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test sunsurface (Nov 30; "test sun" is the life test's sunlight check): the Sun's surface is there and works as designed. Checks its size
+ * /csp test sunsurface (Nov 30; "test sun" is the life test's sunlight check): the Sun's surface is there and works as designed. Checks its size
  * (twice the Overworld's circumference) and dimension; one gravity (Dec 5): twice the Overworld's
  * in space round the Sun and on its surface, for ships and players, the same at the hand-off
  * height from both sides, no speed scaling, and no two planets' spheres of influence overlapping
@@ -39,7 +39,7 @@ public final class SunTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("sunsurface").executes(SunTest::run))));
     }

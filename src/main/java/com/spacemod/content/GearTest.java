@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * /spacemod test gear (Dec 11): the Space Suit, EVA Jetpack and Gravity Boots, and Curios. Run as a player.
+ * /csp test gear (Dec 11): the Space Suit, EVA Jetpack and Gravity Boots, and Curios. Run as a player.
  * Checks: you have the Curios back, body and feet slots; each item is recognised when put in its Curios
  * slot (and the suit and boots in their armour slot too), and not when taken out; the breathing rule
  * (the Overworld at sea level yes, above its air no; the Nether yes; the space dimension and the Moon no);
@@ -37,7 +37,7 @@ public final class GearTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("test").requires(s -> s.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("test").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("gear").executes(c -> run(c.getSource())))));
     }
 

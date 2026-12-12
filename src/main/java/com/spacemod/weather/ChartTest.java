@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test weather chart (W3):
+ * /csp test weather chart (W3):
  * <ol>
  * <li>storm tracking on made-up storms (StormChecks): one identity per storm across a cube edge,
  *     motion, arrival estimates, no predicted impact off its path or for a storm standing still;</li>
@@ -50,7 +50,7 @@ public final class ChartTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("weather").then(Commands.literal("chart").executes(ChartTest::start)))));
     }

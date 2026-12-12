@@ -30,6 +30,16 @@ public abstract class SubLevelTrackingSystemMixin {
 
     @Unique private final Set<ServerPlayer> spacemod$newTracking = new HashSet<>();
 
+    // Sable resolves departing trackers by global UUID. After a dimension
+    // change that connection already owns a different plot table. Let the old
+    // level forget the tracker without removing a plot in the new level.
+    @com.llamalad7.mixinextras.injector.ModifyExpressionValue(
+            method = {"tick", "lambda$serverWidePlayerSink$0"},
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/server/players/PlayerList;getPlayer(Ljava/util/UUID;)Lnet/minecraft/server/level/ServerPlayer;"))
+    private ServerPlayer spacemod$localTracker(ServerPlayer player) {
+        return player != null && player.serverLevel() == level ? player : null;
+    }
+
     @Inject(method = "sendFullSync", at = @At("RETURN"))
     private void spacemod$trackSync(ServerPlayer player, ServerSubLevel ship, CustomPacketPayload split, CallbackInfo ci) {
         spacemod$newTracking.add(player);

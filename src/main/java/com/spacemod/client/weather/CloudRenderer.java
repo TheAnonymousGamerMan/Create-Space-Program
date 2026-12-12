@@ -232,7 +232,6 @@ public final class CloudRenderer {
         fields = f;
         CloudField.Layer layer = layer();
         Chart chart = ClientPlanet.chart(planet);
-        double ox = Math.floor(camX / voxel) * voxel, oz = Math.floor(camZ / voxel) * voxel;
         double secs = seconds(level, pt) + CloudConfig.REBUILD_SECONDS.get() * 0.5; // the middle of the time it will be shown
         String dim = level.dimension().location().toString();
         lastStart = System.nanoTime();
@@ -240,7 +239,8 @@ public final class CloudRenderer {
         var v = com.spacemod.client.corner.CornerRender.active ? com.spacemod.client.corner.CornerRender.view : null;
         final double[] gap = v == null ? null : new double[]{v.apexX(), v.apexZ(), v.gapX(), v.gapZ()};
         lastGapKey = gapKey(gap);
-        job = EXEC.submit(() -> { buildGap = gap; return build(f, layer, planet, chart, ox, oz, voxel, dist, far, farVoxel, secs, dim); });
+        double ox = CloudGrid.origin(camX, voxel, gap, 0), oz = CloudGrid.origin(camZ, voxel, gap, 1);
+        job = EXEC.submit(() -> build(f, layer, planet, chart, ox, oz, voxel, dist, far, farVoxel, secs, dim, gap));
     }
 
     /** Takes a finished mesh and uploads it (render thread). */
@@ -557,25 +557,16 @@ public final class CloudRenderer {
      * the corner (the gap) isn't drawn at all, and everything round it is turned by an angle that
      * changes across it. Terrain in the gap is hidden by section; cloud blocks in or touching it were
      * still drawn, their corners turned apart into tall thin fins (Nov 30, "flat clouds at corner").
-     * Cells in or within a cell of the gap quadrant are left out. {apexX, apexZ, gapX, gapZ}, or null.
+     * Place grid lines on the apex so the two real edges meet without dropping a strip of cloud.
      */
-    private static volatile double[] buildGap;
     private static String lastGapKey = "";
 
     private static String gapKey(@Nullable double[] g) {
         return g == null ? "" : Math.round(g[0]) + "," + Math.round(g[1]) + "," + (int) g[2] + "," + (int) g[3];
     }
 
-    /** True if the box x0..x1, z0..z1 (world) comes within margin of the gap quadrant. */
-    private static boolean nearGap(@Nullable double[] g, double x0, double x1, double z0, double z1, double margin) {
-        if (g == null) return false;
-        boolean xIn = g[2] > 0 ? x1 > g[0] - margin : x0 < g[0] + margin;
-        boolean zIn = g[3] > 0 ? z1 > g[1] - margin : z0 < g[1] + margin;
-        return xIn && zIn;
-    }
-
     private static Built build(CloudField.Fields f, CloudField.Layer layer, Planet planet, @Nullable Chart chart,
-                               double ox, double oz, int voxel, int dist, int far, int farVoxel, double secs, String dim) {
+                               double ox, double oz, int voxel, int dist, int far, int farVoxel, double secs, String dim, @Nullable double[] gap) {
         long t0 = System.nanoTime();
         int r = Math.max(1, dist / voxel);
         int nx = 2 * r;
@@ -590,9 +581,8 @@ public final class CloudRenderer {
             for (int j = 0; j < nx; j++) {
                 double di = i - r + 0.5, dj = j - r + 0.5;
                 if (di * di + dj * dj > (double) r * r) continue;
-                double cx0 = ox + (i - r) * voxel, cz0 = oz + (j - r) * voxel;
-                if (nearGap(buildGap, cx0, cx0 + voxel, cz0, cz0 + voxel, voxel)) continue;
                 double x = ox + di * voxel, z = oz + dj * voxel;
+                if (CloudGrid.hidden(gap, x, z)) continue;
                 V3 d = ClientPlanet.direction(planet, chart, x, z);
                 CloudField.column(f, d, layer, c);
                 if (!c.any) continue;
@@ -663,7 +653,7 @@ public final class CloudRenderer {
                 }
             }
         }
-        int farVoxels = far > 0 ? farRing(f, layer, planet, chart, ox, oz, dist, far, farVoxel, secs, bb, count) : 0;
+        int farVoxels = far > 0 ? farRing(f, layer, planet, chart, ox, oz, dist, far, farVoxel, secs, bb, count, gap) : 0;
         MeshData[] meshes = new MeshData[12];
         for (int k = 0; k < 12; k++) meshes[k] = count[k] > 0 ? bb[k].build() : null;
         int allQuads = 0;
@@ -678,11 +668,11 @@ public final class CloudRenderer {
      * the number of far cloud blocks.
      */
     private static int farRing(CloudField.Fields f, CloudField.Layer layer, Planet planet, @Nullable Chart chart, double ox, double oz,
-                               int dist, int far, int fv, double secs, BufferBuilder[] bb, int[] count) {
+                               int dist, int far, int fv, double secs, BufferBuilder[] bb, int[] count, @Nullable double[] gap) {
         final int fh = Math.max(4, fv / 4); // as flat as the near blocks (8 x 4)
         int fr = (int) Math.ceil(far / (double) fv) + 1;
         int fnx = 2 * fr;
-        double gx0 = Math.floor(ox / fv) * fv - fr * fv, gz0 = Math.floor(oz / fv) * fv - fr * fv; // world corner of the far grid
+        double[] xs = CloudGrid.farEdges(ox, fv, fr, gap, 0), zs = CloudGrid.farEdges(oz, fv, fr, gap, 1);
         int y0 = (int) Math.floor(layer.base() * 0.5 / fh) * fh;
         int ny = (int) Math.ceil((layer.stormTop() - y0) / (double) fh) + 1;
         byte[] cell = new byte[fnx * fnx * ny];
@@ -692,11 +682,12 @@ public final class CloudRenderer {
         double inner = dist - fv * 0.25;
         for (int i = 0; i < fnx; i++) {
             for (int j = 0; j < fnx; j++) {
-                double x = gx0 + (i + 0.5) * fv, z = gz0 + (j + 0.5) * fv;
+                double x = (xs[i] + xs[i + 1]) * 0.5, z = (zs[j] + zs[j + 1]) * 0.5;
+                if (CloudGrid.hidden(gap, x, z)) continue;
+                // Preserve the original sampling positions outside a corner.
+                if (gap == null) { x -= 4; z -= 4; }
                 double rr = Math.hypot(x - ox, z - oz);
                 if (rr < inner || rr > far) continue;
-                double fx0 = gx0 + i * fv + 4, fz0 = gz0 + j * fv + 4; // the far grid is drawn shifted by 4 (see below)
-                if (nearGap(buildGap, fx0, fx0 + fv, fz0, fz0 + fv, fv)) continue;
                 V3 d = ClientPlanet.direction(planet, chart, x, z);
                 CloudField.column(f, d, layer, c);
                 if (!c.any || c.cover <= 0.02) continue;
@@ -717,13 +708,13 @@ public final class CloudRenderer {
         // their faces were in the same planes and fought through each other in stripes and checks
         // (Nov 30); at 400 blocks the depth buffer only tells apart about a fifth of a block. (Shrinking
         // the far blocks instead would open slits between neighbours, whose shared faces aren't drawn.)
-        final float e = 0f, sh = 4f, shy = 2f;
+        final float e = 0f, shy = 2f;
         for (int i = 0; i < fnx; i++) for (int j = 0; j < fnx; j++) for (int l = 0; l < ny; l++) {
             int v = cell[(i * fnx + j) * ny + l] & 0xFF;
             if (v == 0) continue;
             int col = (int) ((1f - 0.72f * (v - 1) / 254f) * 255);
-            float x0 = (float) (gx0 + i * fv - ox) + sh - e, x1 = (float) (gx0 + (i + 1) * fv - ox) + sh + e;
-            float z0 = (float) (gz0 + j * fv - oz) + sh - e, z1 = (float) (gz0 + (j + 1) * fv - oz) + sh + e;
+            float x0 = (float) (xs[i] - ox), x1 = (float) (xs[i + 1] - ox);
+            float z0 = (float) (zs[j] - oz), z1 = (float) (zs[j + 1] - oz);
             float yb = y0 + l * fh + shy - e, yt = y0 + (l + 1) * fh + shy + e;
             for (int k = 0; k < 6; k++) {
                 Direction d = DIRS[k];
@@ -974,7 +965,7 @@ public final class CloudRenderer {
         RenderSystem.restoreProjectionMatrix();
     }
 
-    // ------------------------------------------------------------------ the test (/spacemod test clouds, client)
+    // ------------------------------------------------------------------ the test (/csp test clouds, client)
 
     /** Frames drawn, and of them frames where some cloud buffer was drawn without its depth pass (no reason to be see-through). */
     private static int depthFrames, noDepthFrames;

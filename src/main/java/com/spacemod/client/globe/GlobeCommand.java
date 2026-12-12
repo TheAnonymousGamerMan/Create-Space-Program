@@ -1,23 +1,24 @@
 package com.spacemod.client.globe;
 
+import com.spacemod.client.corner.CornerOcclusion;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 
 /**
- * Client commands (the client answers these itself; everything else under /spacemod goes to the server):
- * /spacemod globe [stats]  texture sizes and memory, explored vs approximate share, draw time
- * /spacemod globe mark     tint terrain that comes from the world generator survey (not yet seen) magenta, or back
- * /spacemod globe reload   forget the face textures and ask the server again
- * /spacemod test globe     is the planet drawn at full sharpness
+ * Client commands (the client answers these itself; everything else under /csp goes to the server):
+ * /csp globe [stats]  texture sizes and memory, explored vs approximate share, draw time
+ * /csp globe mark     tint terrain that comes from the world generator survey (not yet seen) magenta, or back
+ * /csp globe reload   forget the face textures and ask the server again
+ * /csp test globe     is the planet drawn at full sharpness
  */
 public final class GlobeCommand {
     private GlobeCommand() {}
 
     public static void register(RegisterClientCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("test").then(Commands.literal("globe").executes(c -> test()))));
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("globe")
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("test").then(Commands.literal("globe").executes(c -> test()))));
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("globe")
                 .executes(c -> say(GlobeClient.stats() + " | " + GlobeRenderer.stats()))
                 .then(Commands.literal("stats").executes(c -> say(GlobeClient.stats() + " | " + GlobeRenderer.stats())))
                 .then(Commands.literal("mark").executes(c -> {
@@ -31,6 +32,10 @@ public final class GlobeCommand {
                     GlobeConfig.CURVATURE.set(on);
                     return say("Planet curve on the real world: " + (on ? "on" : "off (flat, as vanilla)") + ". Run again to switch back.");
                 }))
+                .then(Commands.literal("occlusion")
+                        .executes(c -> say("Corner occlusion: " + (CornerOcclusion.enabled() ? "on" : "off")))
+                        .then(Commands.literal("on").executes(c -> occlusion(true)))
+                        .then(Commands.literal("off").executes(c -> occlusion(false))))
                 .then(Commands.literal("corners").executes(c -> {
                     boolean on = !com.spacemod.client.corner.CornerConfig.SEAMLESS.get();
                     com.spacemod.client.corner.CornerConfig.SEAMLESS.set(on);
@@ -42,7 +47,7 @@ public final class GlobeCommand {
                 }))));
     }
 
-    /** /spacemod test globe: is the planet drawn at full sharpness (survey, textures, mipmaps, relief)? */
+    /** /csp test globe: is the planet drawn at full sharpness (survey, textures, mipmaps, relief)? */
     private static int test() {
         java.util.List<String> lines = new java.util.ArrayList<>(), problems = new java.util.ArrayList<>();
         GlobeClient.test(lines, problems);
@@ -62,6 +67,11 @@ public final class GlobeCommand {
             for (String p : problems) say("  - " + p);
         }
         return problems.isEmpty() ? 1 : 0;
+    }
+
+    private static int occlusion(boolean enabled) {
+        CornerOcclusion.setEnabled(enabled);
+        return say("Corner occlusion: " + (enabled ? "on" : "off") + " for this session.");
     }
 
     private static int say(String s) {

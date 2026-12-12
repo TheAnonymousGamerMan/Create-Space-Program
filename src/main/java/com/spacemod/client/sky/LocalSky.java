@@ -33,7 +33,7 @@ import javax.annotation.Nullable;
 public final class LocalSky {
     private LocalSky() {}
 
-    /** Debug only (/spacemod sky offset): shifts the sky and globe clock, not the physics. */
+    /** Debug only (/csp sky offset): shifts the sky and globe clock, not the physics. */
     public static double offsetSeconds;
 
     /** moonBody / local.moon: the other big body in the sky (the Moon, or the Overworld from the Moon). */

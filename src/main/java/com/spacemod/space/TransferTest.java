@@ -40,7 +40,7 @@ import java.util.UUID;
  * Feasibility test F1 (claude/solar-system-design.md): a round trip of a ship to another dimension
  * and back, comparing everything that must survive.
  *
- *   /spacemod transfertest <dimension> [holdTicks]
+ *   /csp transfertest <dimension> [holdTicks]
  *
  * Use it while sitting in (or standing on, or next to) a ship. Records the ship's group: blocks,
  * block entities (chest contents etc.), each body's orientation and velocities, who is seated,
@@ -78,7 +78,7 @@ public final class TransferTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("test").requires(s -> s.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("test").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("transfer")
                         .then(Commands.argument("dimension", DimensionArgument.dimension())
                                 .executes(c -> start(c, 60))

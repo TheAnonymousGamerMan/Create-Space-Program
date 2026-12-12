@@ -498,7 +498,7 @@ public final class GlobeClient {
 
     // ------------------------------------------------------------------ test
 
-    /** For /spacemod test globe: survey levels, texture sizes, mipmaps and painting. */
+    /** For /csp test globe: survey levels, texture sizes, mipmaps and painting. */
     static void test(java.util.List<String> lines, java.util.List<String> problems) {
         if (planet == null) { problems.add("not on (or orbiting) a round planet"); return; }
         int want = Math.min(GlobeSurvey.MAX_RES, Integer.highestOneBit(Math.max(16, GlobeConfig.MAX_RESOLUTION.get())));

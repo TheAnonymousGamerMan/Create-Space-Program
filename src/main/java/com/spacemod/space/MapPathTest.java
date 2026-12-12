@@ -16,7 +16,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import java.util.List;
 
 /**
- * /spacemod test mappath (Dec 10): the orbit map follows your planned path across every sphere of
+ * /csp test mappath (Dec 10): the orbit map follows your planned path across every sphere of
  * influence as far as it goes (it stopped 12 h after the node, so trips to the giants or Pluto ended
  * half way). For a few trips: plan, then predict the path after the burn as the map does
  * (PatchedConics, 400 h once it leaves home, 6 legs); the path must reach the target's sphere of
@@ -30,7 +30,7 @@ public final class MapPathTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("mappath").executes(MapPathTest::run))));
     }

@@ -23,7 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test fuel (Dec 11): Rocket Fuel. It checks the fluid, its bucket and its Create Mixer
+ * /csp test fuel (Dec 11): Rocket Fuel. It checks the fluid, its bucket and its Create Mixer
  * recipe are there, then builds the test rocket next to you (its Create Fluid Tank fills itself) and
  * checks: the tank is found full, the delta-v readout is fuel x fuelImpulse / mass; lifted 40 blocks
  * and fired at full throttle for a second, the fuel goes down by the impulse given over fuelImpulse
@@ -53,7 +53,7 @@ public final class FuelTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("test").requires(s -> s.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("test").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("fuel").executes(c -> start(c.getSource())))));
     }
 

@@ -7,7 +7,7 @@ import javax.annotation.Nullable;
 
 /**
  * How the Sun looks and how the map in space follows you (Dec 5), kept free of client classes so
- * /spacemod test sunview can check it: the Sun's true size in the sky from anywhere (about 2.8 degrees
+ * /csp test sunview can check it: the Sun's true size in the sky from anywhere (about 2.8 degrees
  * across from the Overworld since the planets moved closer, Dec 5), the colour of
  * its glowing globe on the map, the body the map centres on, and the map's zoom glide.
  */

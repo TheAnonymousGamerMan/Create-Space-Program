@@ -27,13 +27,13 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * /spacemod test warp: ship clocks (TimeWarp) on your own ship in space. Warps it at 100x for 5
+ * /csp test warp: ship clocks (TimeWarp) on your own ship in space. Warps it at 100x for 5
  * seconds and checks that its clock gained what it should, that the ship coasted exactly on its
  * orbit (its canonical state against a patched-conic coast from before), that it stayed at rest
  * on its anchor, and that warp can be switched off; plus the rules in plain maths (the stop before
  * coming down, rejoining the world's time over the same ground).
  *
- * /spacemod test transfer: the automatic planner (TransferPlanner) from parking orbits round the
+ * /csp test transfer: the automatic planner (TransferPlanner) from parking orbits round the
  * Overworld (equatorial, just above the hand-off height) to Mars and the Moon, each plan checked by
  * an independent patched-conic coast; and, if you fly a ship, a plan from your own orbit.
  *
@@ -44,7 +44,7 @@ public final class WarpTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("warp").executes(WarpTest::warp))
                         .then(Commands.literal("transfer").executes(WarpTest::transfer))));

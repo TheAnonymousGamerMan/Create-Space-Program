@@ -91,8 +91,8 @@ public final class FlightConfig {
         b.push("pregen");
         AUTO_PREGEN = b.comment("Generate every planet's whole surface in the background, starting when a world is created",
                         "(and resuming after restarts until done), with a progress bar for everyone. Terrain generated",
-                        "while flying over it at orbital speed otherwise costs server time (stutter). /spacemod pregen stop",
-                        "stops it for this world; /spacemod pregen start resumes it.")
+                        "while flying over it at orbital speed otherwise costs server time (stutter). /csp pregen stop",
+                        "stops it for this world; /csp pregen start resumes it.")
                 .define("autoPregen", true);
         PREGEN_PARALLEL = b.comment("Chunks generated at once by the automatic pregeneration (more = faster, more CPU)")
                 .defineInRange("pregenParallel", 24, 1, 256);

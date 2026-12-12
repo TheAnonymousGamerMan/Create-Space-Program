@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * /spacemod test weather fronts: the checks in FrontChecks (forced fronts of each kind, 5 free
+ * /csp test weather fronts: the checks in FrontChecks (forced fronts of each kind, 5 free
  * weather days, squall-line conditions, circulation by hemisphere, continuity across cube edges),
  * run in the background on copies of this planet's weather; and, live, a cold front laid through
  * you in the real weather: after 4 steps it must still be there (it survived the background
@@ -42,7 +42,7 @@ public final class FrontTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("weather").then(Commands.literal("fronts").executes(FrontTest::start)))));
     }

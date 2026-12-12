@@ -5,10 +5,18 @@ public final class ChunkBudget {
     private ChunkBudget() {}
 
     public static int ahead(double tickMs) {
-        if (tickMs >= 45) return 0;
+        if (tickMs >= 50) return 0;
+        if (tickMs >= 45) return 8;
         if (tickMs >= 38) return 16;
         if (tickMs >= 30) return 32;
         return 64;
+    }
+
+    // Favour nearby new slots and the leading edge, independent of the chart's rotation.
+    public static double arrivalScore(int x, int z, double unitX, double unitZ) {
+        double lateral = x * unitZ - z * unitX;
+        double behind = Math.min(0, x * unitX + z * unitZ);
+        return x * x + z * z + lateral * lateral + 2 * behind * behind;
     }
 
     public static int batch(double tickMs, float quota, int cornerBacklog) {
@@ -68,7 +76,7 @@ public final class ChunkBudget {
         return priority <= 32L + (long) radius * radius;
     }
 
-    // Prioritize the whole nearby square checked by /spacemod test sky.
+    // Prioritize the whole nearby square checked by /csp test sky.
     public static int priority(int dx, int dz) {
         int d = dx * dx + dz * dz;
         return Math.max(Math.abs(dx), Math.abs(dz)) <= 3 ? d : 32 + d;

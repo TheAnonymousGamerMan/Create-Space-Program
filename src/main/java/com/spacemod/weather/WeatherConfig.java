@@ -25,7 +25,7 @@ public final class WeatherConfig {
                 "have low mountains).").defineInRange("elevationScale", 25.0, 0.0, 200.0);
         SYSTEMS_MIN = b.comment("Weather systems (highs and lows) kept going at least ...").defineInRange("systemsMin", 4, 0, 40);
         SYSTEMS_MAX = b.comment("... and at most.").defineInRange("systemsMax", 7, 0, 40);
-        FORCED_RADIUS = b.comment("Default radius (blocks) of weather forced by /spacemod weather here.").defineInRange("forcedRadius", 96.0, 8.0, 100000.0);
+        FORCED_RADIUS = b.comment("Default radius (blocks) of weather forced by /csp weather here.").defineInRange("forcedRadius", 96.0, 8.0, 100000.0);
         FORCED_MINUTES = b.comment("Default duration (real minutes) of forced weather.").defineInRange("forcedMinutes", 10.0, 0.1, 1440.0);
         RAIN_THRESHOLD = b.comment("Rain intensity (0..1) from which it counts as raining at a place (wet entities, fire, snow cover).").defineInRange("rainThreshold", 0.15, 0.0, 1.0);
         LIGHTNING_RARITY = b.comment("In a storm, the chance per chunk per tick of a lightning strike is 1 in this (vanilla: 100000).").defineInRange("lightningRarity", 6000, 10, 10000000);

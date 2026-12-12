@@ -34,7 +34,15 @@ public class SeamTest {
     }
 
     public static void main(String[] args) {
-        if (ChunkBudget.ahead(48.6) != 0 || ChunkBudget.ahead(40.9) != 16
+        for (int sign : new int[]{-1, 1}) {
+            double forward = ChunkBudget.arrivalScore(sign * 16, 0, sign, 0);
+            if (forward != ChunkBudget.arrivalScore(0, sign * 16, 0, sign)
+                    || forward >= ChunkBudget.arrivalScore(0, 16, sign, 0)
+                    || forward >= ChunkBudget.arrivalScore(-sign * 16, 0, sign, 0)
+                    || forward <= ChunkBudget.arrivalScore(2, 2, sign, 0))
+                throw new AssertionError("Leading strip priority");
+        }
+        if (ChunkBudget.ahead(50) != 0 || ChunkBudget.ahead(48.6) != 8 || ChunkBudget.ahead(40.9) != 16
                 || ChunkBudget.ahead(32) != 32 || ChunkBudget.ahead(18.7) != 64)
             throw new AssertionError("prediction budgets");
         if (ChunkBudget.batch(48.6, 64, 106) != 16 || ChunkBudget.batch(18.7, 3.5f, 106) != 3

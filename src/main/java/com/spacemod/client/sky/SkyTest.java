@@ -11,8 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * /spacemod test sky (client, Dec 6): the sky your game actually uses, not just what the worlds ask
- * for. The Nether and Titan had vanilla's cave sky (no Sun, no stars) while /spacemod test nether
+ * /csp test sky (client, Dec 6): the sky your game actually uses, not just what the worlds ask
+ * for. The Nether and Titan had vanilla's cave sky (no Sun, no stars) while /csp test nether
  * passed, because MoonEffects registered vanilla's inherited DimensionSpecialEffects.NetherEffects
  * under our name. For every dimension type of this mod (and the Overworld's) in your game:
  *  - the effects the game picks for it have a NORMAL sky (drawn by LocalSkyRenderer);
@@ -25,7 +25,7 @@ public final class SkyTest {
     private SkyTest() {}
 
     public static void register(RegisterClientCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod").then(Commands.literal("test")
+        event.getDispatcher().register(Commands.literal("csp").then(Commands.literal("test")
                 .then(Commands.literal("sky").executes(c -> run()))));
     }
 

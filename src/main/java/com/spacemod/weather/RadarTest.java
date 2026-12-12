@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * /spacemod test radar: builds a Weather Radar on a Create creative motor (16 RPM) 3 blocks east
+ * /csp test radar: builds a Weather Radar on a Create creative motor (16 RPM) 3 blocks east
  * of you, with a comparator reading it, and checks:
  *  1. it turns (speed, not over-stressed) and has a stress impact registered;
  *  2. under a storm forced over it the signal is 12-15 and the comparator gives the same;
@@ -54,7 +54,7 @@ public final class RadarTest {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("spacemod")
+        event.getDispatcher().register(Commands.literal("csp")
                 .then(Commands.literal("test").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("radar").executes(RadarTest::start))));
     }
@@ -101,7 +101,7 @@ public final class RadarTest {
         Run r = run;
         if (r == null) return;
         r.ticks++;
-        if (r.ticks > 2400) { r.problems.add("the test took over 2 minutes (weather frozen? /spacemod weather resume)"); finish(r); return; }
+        if (r.ticks > 2400) { r.problems.add("the test took over 2 minutes (weather frozen? /csp weather resume)"); finish(r); return; }
         WeatherRadarBlockEntity be = r.level.getBlockEntity(r.radar) instanceof WeatherRadarBlockEntity x ? x : null;
         if (be == null) { r.problems.add("the radar's block entity is gone"); finish(r); return; }
         // waiting for a weather step after a forcing, then 30 ticks for the signal (updated once a second) and comparator

@@ -1,8 +1,6 @@
 package com.spacemod.space;
 
 import com.mojang.brigadier.context.CommandContext;
-import com.spacemod.SpaceMod;
-import com.spacemod.orbit.Celestial;
 import com.spacemod.orbit.D3;
 import com.spacemod.orbit.Kepler;
 import com.spacemod.orbit.Maneuver;
@@ -12,11 +10,9 @@ import com.spacemod.orbit.SolarSystem;
 import com.spacemod.orbit.TransferPlanner;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.network.chat.Component;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -40,25 +36,10 @@ public final class ChainTest {
     }
 
     private static int run(CommandContext<CommandSourceStack> c) {
-        CommandSourceStack src = c.getSource();
-        List<String> lines = new ArrayList<>(), problems = new ArrayList<>();
-        try {
-            SolarSystem s = Celestial.system();
-            double t0 = src.getServer().overworld().getGameTime() / 20.0;
+        return TrajectoryTest.start(c.getSource(), "chain", "Chain test", (s, t0, lines, problems) -> {
             for (String[] r : ROUTES) route(s, s.byName(r[0]), s.byName(r[1]), s.byName(r[2]), t0, lines, problems);
             pluto(s, t0, lines, problems);
-        } catch (Exception e) {
-            problems.add("the test crashed: " + e);
-            SpaceMod.LOGGER.error("[chain] test crashed", e);
-        }
-        for (String l : lines) {
-            src.sendSuccess(() -> Component.literal(l), false);
-            SpaceMod.LOGGER.info("[chain] {}", l);
-        }
-        String end = problems.isEmpty() ? "Chain test PASSED" : "Chain test found problems: " + String.join("; ", problems);
-        src.sendSuccess(() -> Component.literal(end), false);
-        SpaceMod.LOGGER.info("[chain] {}", end);
-        return problems.isEmpty() ? 1 : 0;
+        });
     }
 
     private static void pluto(SolarSystem s, double t0, List<String> lines, List<String> problems) {
@@ -67,8 +48,8 @@ public final class ChainTest {
         long w = System.currentTimeMillis();
         TransferPlanner.Plan q = TransferPlanner.plan(s, p, s.overworld, t0, new D3(park, 0, 0), new D3(0, 0, Math.sqrt(p.mu / park)), aim);
         double secs = (System.currentTimeMillis() - w) / 1000.0;
-        lines.add(String.format("Pluto -> Overworld: %s (planned in %.1f s on %d cores)", q.ok() ? q.note() : "FAILED " + q.note(),
-                secs, Runtime.getRuntime().availableProcessors()));
+        lines.add(String.format("Pluto -> Overworld: %s (planned in %.1f s with %d planner workers)", q.ok() ? q.note() : "FAILED " + q.note(),
+                secs, java.util.concurrent.ForkJoinTask.getPool().getParallelism()));
         if (!q.ok()) problems.add("Pluto -> Overworld: " + q.note());
     }
 

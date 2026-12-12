@@ -68,6 +68,7 @@
   ],
   "client": [
     "client.ClientLevelSkyMixin",
+    "client.ClientPacketListenerMixin",
     "client.CreateWorldTabMixin",
     "client.FlywheelProgramMixin",
     "client.FogRendererSkyMixin",

@@ -126,8 +126,19 @@ public final class Curvature {
 
     /** Where a camera-relative point is drawn (the same formula as the shader's spacemod_curve). */
     public static double[] bend(double x, double y, double z) {
+        double[] out = new double[3];
+        bendInto(x, y, z, out);
+        return out;
+    }
+
+    private static void bendInto(double x, double y, double z, double[] out) {
         double s = Math.hypot(x, z);
-        if (amount <= 0 || s < 1e-4) return new double[]{x, y, z};
+        if (amount <= 0 || s < 1e-4) {
+            out[0] = x;
+            out[1] = y;
+            out[2] = z;
+            return;
+        }
         double h = y + height; // above sea level
         // arc angle measured at sea level far away (ground lands on the globe), at the point's own
         // height near the camera (no stretching around you), fading out beyond about NEAR = 96 blocks
@@ -137,7 +148,9 @@ public final class Curvature {
         double k = rr * Math.sin(th) / s;
         double h2 = Math.sin(0.5 * th);
         double cx = x * k, cz = z * k, cy = y * Math.cos(th) - (radius + height) * 2 * h2 * h2;
-        return new double[]{x + (cx - x) * amount, y + (cy - y) * amount, z + (cz - z) * amount};
+        out[0] = x + (cx - x) * amount;
+        out[1] = y + (cy - y) * amount;
+        out[2] = z + (cz - z) * amount;
     }
 
     /**
@@ -150,13 +163,14 @@ public final class Curvature {
         if (!(box.maxX - box.minX < 1e5 && box.maxY - box.minY < 1e5 && box.maxZ - box.minZ < 1e5)) return box; // "infinite" render boxes
         double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, minZ = Double.MAX_VALUE;
         double maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE, maxZ = -Double.MAX_VALUE;
+        double[] b = new double[3];
         for (int i = 0; i <= 2; i++) {
             for (int j = 0; j <= 2; j++) {
                 for (int k = 0; k <= 1; k++) {
                     double x = box.minX + (box.maxX - box.minX) * i / 2.0 - camX;
                     double z = box.minZ + (box.maxZ - box.minZ) * j / 2.0 - camZ;
                     double y = (k == 0 ? box.minY : box.maxY) - camY;
-                    double[] b = bend(x, y, z);
+                    bendInto(x, y, z, b);
                     minX = Math.min(minX, b[0]);
                     maxX = Math.max(maxX, b[0]);
                     minY = Math.min(minY, b[1]);

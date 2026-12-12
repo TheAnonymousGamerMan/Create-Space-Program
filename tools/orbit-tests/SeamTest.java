@@ -67,21 +67,27 @@ public class SeamTest {
             if ((ChunkBudget.priority(x, z) <= ChunkBudget.priority(3, 3)) != nearby)
                 throw new AssertionError("nearby priority");
         }
-        // Reproduce a mixed batch of ordinary and expiring replacements at
-        // every practical view radius. No border job may jump ahead of visible land.
+        if (ChunkBudget.paced(40, 10, 1250) != 20 || ChunkBudget.paced(40, 35, 1250) != 8
+                || ChunkBudget.paced(40, 49, 1250) != 4 || ChunkBudget.paced(2, 49, 1250) != 2
+                || ChunkBudget.paced(40, 10, 0) != 40 || ChunkBudget.paced(40, 10, 100) != 40)
+            throw new AssertionError("packet work pacing");
+        // Nearby terrain, last chances, remaining visible jobs, then prefetch.
         for (int radius = 4; radius <= 32; radius++) {
             int[] jobs = {
                     ChunkBudget.deliveryOrder(3, 3, radius, 2),
                     ChunkBudget.deliveryOrder(radius, 0, radius, 0),
+                    ChunkBudget.deliveryOrder(radius, 1, radius, 0),
                     ChunkBudget.deliveryOrder(4, 0, radius, 1),
                     ChunkBudget.deliveryOrder(4, 0, radius, 2),
-                    ChunkBudget.deliveryOrder(radius, 1, radius, 0),
+                    ChunkBudget.deliveryOrder(4, 0, radius, 3),
                     ChunkBudget.deliveryOrder(radius, 1, radius, 1),
                     ChunkBudget.deliveryOrder(radius, 1, radius, 2)
             };
             for (int i = 0; i < jobs.length; i++) {
                 if (i > 0 && jobs[i] <= jobs[i-1]) throw new AssertionError("deadline order " + radius);
-                if (ChunkBudget.spareEligible(jobs[i]) != (i <= 4))
+                if (ChunkBudget.urgent(jobs[i]) != (i <= 2))
+                    throw new AssertionError("time budget exemption " + radius);
+                if (ChunkBudget.spareEligible(jobs[i]) != (i <= 5))
                     throw new AssertionError("spare delivery eligibility " + radius);
             }
         }

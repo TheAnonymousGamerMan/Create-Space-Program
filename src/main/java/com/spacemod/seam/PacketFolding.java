@@ -540,7 +540,8 @@ public final class PacketFolding {
             // Separate destinations cannot share a chart. Keep unexpected local
             // misses visible, but a command to another corner is normal travel.
             if (v.current != null && player.tickCount > 20) {
-                double distance = Math.hypot(pos.getX() - v.clientX, pos.getZ() - v.clientZ);
+                double[] from = v.chart.toCanonical(v.clientX, v.clientZ);
+                double distance = Math.hypot(pos.getX() - from[0], pos.getZ() - from[1]);
                 if (distance <= 16 * v.current.viewDistance()) {
                     com.spacemod.SpaceMod.LOGGER.warn("[spacemod seam] local position {} {} outside view {} for {}",
                             pos.getX(), pos.getZ(), v.chart.key(), player.getGameProfile().getName());

@@ -45,6 +45,8 @@ public final class SkyTextures {
             connection = conn;
             TEX.clear();
             ASKED.clear();
+            PARTIAL.clear();
+            PARTIAL_ROWS.clear();
             for (Gpu g : GPU.values()) mc.getTextureManager().release(g.id);
             GPU.clear();
         }
@@ -92,8 +94,7 @@ public final class SkyTextures {
         DynamicTexture dt = new DynamicTexture(img);
         ResourceLocation id = com.spacemod.SpaceMod.id("sky/" + dim.location().getPath() + "_" + (made++));
         mc.getTextureManager().register(id, dt);
-        dt.upload();
-        dt.bind();
+        dt.bind(); // DynamicTexture(NativeImage) already uploaded the pixels.
         int levels = Integer.numberOfTrailingZeros(Integer.highestOneBit(Math.min(t.w, t.h)));
         GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, levels);
         org.lwjgl.opengl.GL30.glGenerateMipmap(GL11.GL_TEXTURE_2D);
@@ -149,10 +150,14 @@ public final class SkyTextures {
         if (rows < h) return;
         PARTIAL.remove(key);
         PARTIAL_ROWS.remove(key);
+        ASKED.put(key, System.currentTimeMillis());
+        // GPU entries use Tex identity. Preserve the existing texture and mipmaps
+        // when a periodic survey refresh contains exactly the same pixels.
+        Tex old = TEX.get(key);
+        if (old != null && old.w == w && old.h == h && java.util.Arrays.equals(old.rgb, rgb)) return;
         int known = 0;
         for (int c : rgb) if (c != 0) known++;
         TEX.put(key, new Tex(w, h, rgb, known));
-        ASKED.put(key, System.currentTimeMillis());
     }
 
     /**

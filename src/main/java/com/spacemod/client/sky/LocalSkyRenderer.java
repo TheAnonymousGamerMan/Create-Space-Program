@@ -228,6 +228,7 @@ public final class LocalSkyRenderer {
         boolean opaque = st.space() > 0.5;
 
         int n = (RINGS + 1) * SECTORS;
+        int[] indices = new int[4];
         float[] pos = new float[n * 3], col = new float[n * 3];
         // with the picture as a texture: per point its place on the map (uv), the sunlight (lit),
         // and for the Overworld its blue haze, added in a second pass (haze)
@@ -287,8 +288,7 @@ public final class LocalSkyRenderer {
             BufferBuilder bb = tess.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
             for (int i = 0; i < RINGS; i++) {
                 for (int j = 0; j < SECTORS; j++) {
-                    int j1 = (j + 1) % SECTORS;
-                    int[] q = {i * SECTORS + j, i * SECTORS + j1, (i + 1) * SECTORS + j1, (i + 1) * SECTORS + j};
+                    int[] q = quad(indices, i, j, SECTORS);
                     for (int v : q) bb.addVertex(m, pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]).setColor(col[v * 3], col[v * 3 + 1], col[v * 3 + 2], a);
                 }
             }
@@ -301,8 +301,7 @@ public final class LocalSkyRenderer {
             float[] qu = new float[4];
             for (int i = 0; i < RINGS; i++) {
                 for (int j = 0; j < SECTORS; j++) {
-                    int j1 = (j + 1) % SECTORS;
-                    int[] q = {i * SECTORS + j, i * SECTORS + j1, (i + 1) * SECTORS + j1, (i + 1) * SECTORS + j};
+                    int[] q = quad(indices, i, j, SECTORS);
                     // a quad across the map's date line: take its u round the same way (the texture repeats)
                     float lo = 9, hi = -9;
                     for (int k = 0; k < 4; k++) { qu[k] = uvs[q[k] * 2]; lo = Math.min(lo, qu[k]); hi = Math.max(hi, qu[k]); }
@@ -322,8 +321,7 @@ public final class LocalSkyRenderer {
                 BufferBuilder hb = tess.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
                 for (int i = 0; i < RINGS; i++) {
                     for (int j = 0; j < SECTORS; j++) {
-                        int j1 = (j + 1) % SECTORS;
-                        int[] q = {i * SECTORS + j, i * SECTORS + j1, (i + 1) * SECTORS + j1, (i + 1) * SECTORS + j};
+                        int[] q = quad(indices, i, j, SECTORS);
                         for (int v : q) {
                             float k = Math.min(1.0F, lightOf[v]) * hazeOf[v];
                             hb.addVertex(m, pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]).setColor(0.55F * k, 0.72F * k, 1.00F * k, a);
@@ -394,6 +392,7 @@ public final class LocalSkyRenderer {
         ResourceLocation texId = SkyTextures.texture(sunDim, tex, 0xC04010);
         com.spacemod.planet.GlobeFrame.Axes axes = st.axes();
         int rings = 16, sectors = 48, n = (rings + 1) * sectors;
+        int[] indices = new int[4];
         float[] pos = new float[n * 3], uvs = new float[n * 2], glow = new float[n * 3], shade = new float[n];
         for (int i = 0; i <= rings; i++) {
             double rho = Math.sin(i / (double) rings * Math.PI / 2), nz = Math.sqrt(Math.max(0, 1 - rho * rho));
@@ -428,7 +427,7 @@ public final class LocalSkyRenderer {
             float[] qu = new float[4];
             for (int i = 0; i < rings; i++) {
                 for (int j = 0; j < sectors; j++) {
-                    int[] q = quad(i, j, sectors);
+                    int[] q = quad(indices, i, j, sectors);
                     float lo = 9, hi = -9;
                     for (int k = 0; k < 4; k++) { qu[k] = uvs[q[k] * 2]; lo = Math.min(lo, qu[k]); hi = Math.max(hi, qu[k]); }
                     if (hi - lo > 0.5F) for (int k = 0; k < 4; k++) if (qu[k] < 0.5F) qu[k] += 1.0F;
@@ -446,7 +445,7 @@ public final class LocalSkyRenderer {
         BufferBuilder gb = tess.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         for (int i = 0; i < rings; i++) {
             for (int j = 0; j < sectors; j++) {
-                for (int v : quad(i, j, sectors)) gb.addVertex(m0(pose), pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]).setColor(glow[v * 3], glow[v * 3 + 1], glow[v * 3 + 2], clear);
+                for (int v : quad(indices, i, j, sectors)) gb.addVertex(m0(pose), pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]).setColor(glow[v * 3], glow[v * 3 + 1], glow[v * 3 + 2], clear);
             }
         }
         BufferUploader.drawWithShader(gb.buildOrThrow());
@@ -539,6 +538,7 @@ public final class LocalSkyRenderer {
         double alpha = lk.alpha(), scaleUp = lk.drawn() / alpha; // a far one is drawn bigger, same picture
         double px = lk.drawn() / pixelAngle; // its radius on screen
         int rings = px < 6 ? 6 : px < 30 ? 12 : 24, sectors = px < 6 ? 16 : px < 30 ? 32 : 64, n = (rings + 1) * sectors;
+        int[] indices = new int[4];
         float[] pos = new float[n * 3], uvs = new float[n * 2], light = new float[n];
         double sinA = Math.sin(alpha);
         for (int i = 0; i <= rings; i++) {
@@ -582,7 +582,7 @@ public final class LocalSkyRenderer {
             float[] qu = new float[4];
             for (int i = 0; i < rings; i++) {
                 for (int k = 0; k < sectors; k++) {
-                    int[] q = quad(i, k, sectors);
+                    int[] q = quad(indices, i, k, sectors);
                     float lo = 9, hi = -9;
                     for (int c = 0; c < 4; c++) { qu[c] = uvs[q[c] * 2]; lo = Math.min(lo, qu[c]); hi = Math.max(hi, qu[c]); }
                     if (hi - lo > 0.5F) for (int c = 0; c < 4; c++) if (qu[c] < 0.5F) qu[c] += 1.0F;
@@ -600,7 +600,7 @@ public final class LocalSkyRenderer {
             BufferBuilder bb = tess.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
             for (int i = 0; i < rings; i++) {
                 for (int k = 0; k < sectors; k++) {
-                    for (int v : quad(i, k, sectors)) {
+                    for (int v : quad(indices, i, k, sectors)) {
                         float l = Math.min(1.0F, light[v]);
                         float av = opaque ? a : a * Math.min(1.0F, l * 1.4F);
                         bb.addVertex(m, pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]).setColor(cr * l, cg * l, cb * l, av);
@@ -686,8 +686,13 @@ public final class LocalSkyRenderer {
         D3 ringN = j.fromLocal(new D3(0, 1, 0));
         D3[] rp = com.spacemod.planet.GasGiant.ringPlane(j);
         D3 re1 = Celestial.canonicalToBody(here, rp[0], t), re2 = Celestial.canonicalToBody(here, rp[1], t);
-        if (ringed) drawRings(tess, pose, st, j, rel, re1, re2, d, alphaDrawn, sunCan, ringN, rp, clear, true);
-        int rings = 40, sectors = 96, n = (rings + 1) * sectors;
+        RingMesh mesh = ringed ? projectRings(st, j, rel, re1, re2, sunCan, rp) : null;
+        if (mesh != null) drawRings(tess, pose, st, mesh, d, alphaDrawn, clear, true);
+        double pixels = alphaDrawn / pixelAngle;
+        int rings = pixels < 8 ? 10 : pixels < 32 ? 20 : 40;
+        int sectors = pixels < 8 ? 24 : pixels < 32 ? 48 : 96;
+        int n = (rings + 1) * sectors;
+        int[] indices = new int[4];
         float[] pos = new float[n * 3], uvs = new float[n * 2], light = new float[n];
         double sinA = Math.sin(alpha), scaleUp = alphaDrawn / alpha; // a far point is drawn bigger, same picture
         for (int i = 0; i <= rings; i++) {
@@ -746,7 +751,7 @@ public final class LocalSkyRenderer {
         float[] qu = new float[4];
         for (int i = 0; i < rings; i++) {
             for (int k = 0; k < sectors; k++) {
-                int[] q = quad(i, k, sectors);
+                int[] q = quad(indices, i, k, sectors);
                 float lo = 9, hi = -9;
                 for (int c = 0; c < 4; c++) { qu[c] = uvs[q[c] * 2]; lo = Math.min(lo, qu[c]); hi = Math.max(hi, qu[c]); }
                 if (hi - lo > 0.5F) for (int c = 0; c < 4; c++) if (qu[c] < 0.5F) qu[c] += 1.0F;
@@ -769,7 +774,7 @@ public final class LocalSkyRenderer {
             ring(tess, pose.last().pose(), r0, r1, 0.95F, 0.85F, 0.70F, 0.30F * clear, 0.0F);
             pose.popPose();
         }
-        if (ringed) drawRings(tess, pose, st, j, rel, re1, re2, d, alphaDrawn, sunCan, ringN, rp, clear, false);
+        if (mesh != null) drawRings(tess, pose, st, mesh, d, alphaDrawn, clear, false);
         RenderSystem.enableCull();
         additive();
         fogSetup.run();
@@ -783,55 +788,51 @@ public final class LocalSkyRenderer {
      * the ball covers it) before it, the near half after it. rel: camera to Saturn, sky frame; e1, e2:
      * the ring plane's axes, sky frame; d: the direction to Saturn, client axes.
      */
-    private static void drawRings(Tesselator tess, PoseStack pose, LocalSky.State st, com.spacemod.orbit.SolarSystem.Body j,
-                                  D3 rel, D3 e1, D3 e2, double[] d, double alphaBall, D3 sunCan, D3 ringN, D3[] rpCan,
-                                  float clear, boolean far) {
+    private static RingMesh projectRings(LocalSky.State st, com.spacemod.orbit.SolarSystem.Body j,
+                                          D3 rel, D3 e1, D3 e2, D3 sunCan, D3[] rpCan) {
         double R = j.radius, dist = rel.length();
         double ro = com.spacemod.planet.GasGiant.ringOuter(j);
-        double[] rows = com.spacemod.planet.GasGiant.ringSamples(j, 72); // Uranus (Dec 6): clustered on its narrow rings
-        // too small to see: nothing (the ball's bright point is enough)
-        if (Math.asin(Math.min(1.0, ro * R / dist)) < Math.toRadians(0.05)) return;
-        com.spacemod.planet.GlobeFrame.Axes axes = st.axes();
-        int nr = rows.length - 1, ns = 360;
-        float[] pos = new float[(nr + 1) * ns * 3], col = new float[(nr + 1) * ns * 4];
-        double[] depth = new double[(nr + 1) * ns];
-        boolean[] ok = new boolean[(nr + 1) * ns];
+        double angularSize = Math.asin(Math.min(1.0, ro * R / dist));
+        if (angularSize < Math.toRadians(0.05)) return null;
+        RingMesh mesh = RingMesh.get(j, angularSize / pixelAngle);
+        var axes = st.axes();
         // which face of the rings the camera sees, against the lit one
         D3 nSky = e1.cross(e2); // the ring normal in the sky frame (sign as e1 x e2)
         D3 nCan = rpCan[0].cross(rpCan[1]);
         boolean litSide = Math.signum(-rel.dot(nSky)) == Math.signum(sunCan.dot(nCan)); // camera on the Sun's side
         double tilt = Math.abs(sunCan.dot(nCan));
         double sunLight = (litSide ? 0.35 + 0.65 * Math.min(1.0, tilt * 4) : 0.25 + 0.25 * Math.min(1.0, tilt * 4));
-        for (int i = 0; i <= nr; i++) {
-            double rr = rows[i];
-            float[] c0 = com.spacemod.planet.GasGiant.ring(j.name, rr);
-            boolean arcs = com.spacemod.planet.GasGiant.NEPTUNE.equals(j.name); // Neptune's arcs vary round the ring
-            for (int k = 0; k < ns; k++) {
-                double ph = 2 * Math.PI * k / ns, cp = Math.cos(ph), sp = Math.sin(ph);
-                float[] c = arcs ? com.spacemod.planet.GasGiant.ring(j.name, rr, ph) : c0;
-                D3 off = e1.scale(cp * rr * R).add(e2.scale(sp * rr * R));
-                D3 p = rel.add(off);
-                double pl = p.length();
-                int idx = i * ns + k;
-                depth[idx] = pl * pl - dist * dist; // < 0: nearer than Saturn's centre
-                if (pl < 1e-3) continue;
-                D3 u = p.scale(1.0 / pl);
-                double[] uc = axes.toClient(new com.spacemod.planet.CubeSphere.V3(u.x(), u.y(), u.z()));
-                pos[idx * 3] = (float) (100.0 * uc[0]);
-                pos[idx * 3 + 1] = (float) (100.0 * uc[1]);
-                pos[idx * 3 + 2] = (float) (100.0 * uc[2]);
-                ok[idx] = true;
-                // Saturn's shadow: the ring point (canonical, from Saturn) with the Sun behind the ball
-                D3 pc = rpCan[0].scale(cp * rr * R).add(rpCan[1].scale(sp * rr * R));
-                double along = pc.dot(sunCan);
-                double shadow = along < 0 ? 0.08 + 0.92 * com.spacemod.client.map.WorldMapScreen.softEdge((pc.sub(sunCan.scale(along)).length() - R) / (0.12 * R)) : 1.0;
-                double l = sunLight * shadow;
-                col[idx * 4] = (float) (c[0] * l);
-                col[idx * 4 + 1] = (float) (c[1] * l);
-                col[idx * 4 + 2] = (float) (c[2] * l);
-                col[idx * 4 + 3] = c[3] * (litSide ? 1.0F : 0.8F);
-            }
+        // Both passes use the same projected vertices and shadow.
+        for (int idx = 0; idx < mesh.ok.length; idx++) {
+            double x = mesh.x[idx] * R, y = mesh.y[idx] * R;
+            D3 p = rel.add(e1.scale(x).add(e2.scale(y)));
+            double pl = p.length();
+            mesh.ok[idx] = pl >= 1e-3;
+            if (!mesh.ok[idx]) continue;
+            mesh.depth[idx] = pl * pl - dist * dist;
+            var u = new com.spacemod.planet.CubeSphere.V3(p.x() / pl, p.y() / pl, p.z() / pl);
+            mesh.pos[idx * 3] = (float) (100.0 * axes.x().dot(u));
+            mesh.pos[idx * 3 + 1] = (float) (100.0 * axes.up().dot(u));
+            mesh.pos[idx * 3 + 2] = (float) (100.0 * axes.z().dot(u));
+            D3 pc = rpCan[0].scale(x).add(rpCan[1].scale(y));
+            double along = pc.dot(sunCan);
+            double shadow = along < 0 ? 0.08 + 0.92 * com.spacemod.client.map.WorldMapScreen.softEdge(
+                    (pc.sub(sunCan.scale(along)).length() - R) / (0.12 * R)) : 1.0;
+            double light = sunLight * shadow;
+            int offset = idx * 4;
+            for (int c = 0; c < 3; c++) mesh.col[offset + c] = (float) (mesh.base[offset + c] * light);
+            mesh.col[offset + 3] = mesh.base[offset + 3] * (litSide ? 1.0F : 0.8F);
         }
+        return mesh;
+    }
+
+    private static void drawRings(Tesselator tess, PoseStack pose, LocalSky.State st, RingMesh mesh,
+                                  double[] d, double alphaBall, float clear, boolean far) {
+        int nr = mesh.bands, ns = mesh.sectors;
+        int[] indices = new int[4];
+        float[] pos = mesh.pos, col = mesh.col;
+        double[] depth = mesh.depth;
+        boolean[] ok = mesh.ok;
         boolean opaque = st.space() > 0.5;
         FogRenderer.setupNoFog();
         RenderSystem.disableCull();
@@ -846,7 +847,7 @@ public final class LocalSkyRenderer {
         double cosBall = Math.cos(alphaBall), cosSpan = Math.cos(Math.toRadians(25));
         for (int i = 0; i < nr; i++) {
             for (int k = 0; k < ns; k++) {
-                int[] q = quad(i, k, ns);
+                int[] q = quad(indices, i, k, ns);
                 if (!ok[q[0]] || !ok[q[1]] || !ok[q[2]] || !ok[q[3]]) continue;
                 double dep = depth[q[0]] + depth[q[1]] + depth[q[2]] + depth[q[3]];
                 if (far != (dep > 0)) continue;
@@ -875,9 +876,13 @@ public final class LocalSkyRenderer {
         return pose.last().pose();
     }
 
-    private static int[] quad(int i, int j, int sectors) {
-        int j1 = (j + 1) % sectors;
-        return new int[]{i * sectors + j, i * sectors + j1, (i + 1) * sectors + j1, (i + 1) * sectors + j};
+    // Each draw owns one scratch array. The four indices are consumed immediately.
+    private static int[] quad(int[] out, int i, int j, int sectors) {
+        out[0] = i * sectors + j;
+        out[1] = i * sectors + (j + 1) % sectors;
+        out[2] = out[1] + sectors;
+        out[3] = out[0] + sectors;
+        return out;
     }
 
     /** The sky's light-adding blend (as for the sun and stars). */

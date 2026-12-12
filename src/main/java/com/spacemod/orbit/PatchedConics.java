@@ -12,9 +12,11 @@ import java.util.List;
  * are in the home body's local axes, relative to the home body, with the patch's own body held
  * where it is when the patch starts (KSP draws an encounter round the Moon "where the Moon will be"):
  *
- *     point = toLocal(r(t) - ref(t) + ref(t0) - home(t0))
+ *     point = toLocal(r(t) - ref(t) + displayedOffset)
  *
- * For patches about home itself that is simply the craft's position about home. The line is
+ * At an encounter, add ref(t0) - previousRef(t0) to the previous displayed offset.
+ * This keeps nested encounters attached even while the parent moves.
+ * For the first patch that is simply the craft's position about home. The line is
  * continuous going into a patch about another body; coming back out of it there is a jump (the
  * other body has moved on meanwhile), as in KSP.
  *
@@ -111,7 +113,7 @@ public final class PatchedConics {
                 out.add(leg.finish(x.t(), outward ? End.ESCAPE : End.ENCOUNTER));
                 if (out.size() >= maxPatches) return out;
                 if (isAncestor(x.ref(), home) && (frame == null || isAncestor(x.ref(), frame))) frame = x.ref();
-                leg = new Leg(x, home, x.t(), tNow, frame, leg.ref);
+                leg = new Leg(x, home, x.t(), tNow, frame, leg);
                 leg.add(x, home);
                 if (isAncestor(x.ref(), home)) end = Math.max(end, x.t() + outerSeconds(x));
                 else if (!outward) {
@@ -142,26 +144,31 @@ public final class PatchedConics {
     private static final class Leg {
         final SolarSystem.Body ref;
         final double t0;
-        final D3 offset; // ref(t0) - home(t0), canonical
+        final D3 offset; // displayed position of the reference body, canonical axes
         final D3 refAt, homeThen;
         final List<D3> points = new ArrayList<>();
         double low = Double.POSITIVE_INFINITY, lowTime;
         D3 lowAt;
         double first = Double.NaN, lastAlt = Double.NaN;
 
-        Leg(SolarSystem.State s, SolarSystem.Body home, double t0, double tNow, SolarSystem.Body frame, SolarSystem.Body before) {
+        Leg(SolarSystem.State s, SolarSystem.Body home, double t0, double tNow, SolarSystem.Body frame, Leg before) {
             this.ref = s.ref();
             this.t0 = t0;
             boolean above = isAncestor(ref, home);
             double held = above ? tNow : t0; // a body above home: where the map shows it now
-            if (!above && frame != null && ref != frame) {
+            if (before != null && !isAncestor(ref, before.ref)) {
+                // An encounter inherits the incoming leg's displayed centre.
+                // In particular, Jupiter was already frozen on entry; do not
+                // apply its orbital displacement again on entering Ganymede.
+                this.offset = before.offset.add(ref.position(t0).sub(before.ref.position(t0)));
+            } else if (!above && frame != null && ref != frame) {
                 // after going up to frame: this body where it will be relative to frame, with frame where the map shows it now
                 this.offset = ref.position(t0).sub(frame.position(t0)).add(frame.position(tNow)).sub(home.position(tNow));
             } else this.offset = ref.position(held).sub(home.position(held));
             this.refAt = home.toLocal(offset);
             // the ghost of home only on leaving home itself (Dec 10: after a flyby of Saturn the leg back
             // out round the Sun was given a "Jupiter when you leave" ghost too)
-            this.homeThen = above && before == home ? home.toLocal(home.position(t0).sub(ref.position(t0)).add(offset)) : null;
+            this.homeThen = above && before != null && before.ref == home ? home.toLocal(home.position(t0).sub(ref.position(t0)).add(offset)) : null;
         }
 
         void add(SolarSystem.State s, SolarSystem.Body home) {

@@ -180,6 +180,7 @@ public final class MapSurvey {
             Files.write(tmp, out.array());
             Files.move(tmp, d.resolve("r." + rx + "." + rz + ".bin"), StandardCopyOption.REPLACE_EXISTING);
             r.dirty = false;
+            SkyTexture.surveyChanged(dim.location());
         } catch (IOException e) {
             SpaceMod.LOGGER.warn("[map survey] could not save region {} {} of {}: {}", rx, rz, dim.location(), e.toString());
         }
@@ -277,6 +278,7 @@ public final class MapSurvey {
         flush(event.getServer());
         LOADED.clear();
         INDEX.clear();
+        SkyTexture.clear();
     }
 
     // ------------------------------------------------------------------ network

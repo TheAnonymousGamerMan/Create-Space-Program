@@ -52,6 +52,21 @@ public class SolarTest {
         numbers(16384);
 
         SolarSystem s = SolarSystem.of(4096);
+        // Start just outside Ganymede with the incoming leg still in solar
+        // coordinates. Jupiter moves between the two encounter timestamps.
+        Body ganymede = s.byName("ganymede");
+        D3 approach = ganymede.position(0).add(new D3(ganymede.soi + 100, 0, 0));
+        D3 velocity = ganymede.velocity(0).sub(new D3(20, 0, 0));
+        var flyby = PatchedConics.predict(s, s.sun, 0, s.sun.toLocal(approach),
+                s.sun.toLocal(velocity), 20, 4);
+        check(flyby.size() >= 3 && flyby.get(1).ref() == s.byName("jupiter")
+                && flyby.get(2).ref() == ganymede, "Jupiter to Ganymede encounter");
+        for (int i = 1; i < flyby.size(); i++) {
+            var previous = flyby.get(i - 1);
+            if (previous.end() != PatchedConics.End.ENCOUNTER) continue;
+            double gap = previous.points().getLast().sub(flyby.get(i).points().getFirst()).length();
+            check(gap < 1e-5, "continuous encounter into " + flyby.get(i).ref().name + " gap " + gap);
+        }
         Body sun = s.sun, e = s.overworld, m = s.moon;
 
         System.out.println("--- ephemerides");

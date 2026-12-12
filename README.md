@@ -1,28 +1,77 @@
 # Space Mod — KSP-style planets for Create Aeronautics
 
-## Target versions (pinned Nov 2026)
-| Thing | Version | Why |
+Explore round worlds, build ships with Create Aeronautics, and plan orbital maneuvers
+and transfers. Space Mod 0.1.0 uses **Minecraft Java 1.21.1**, **NeoForge 21.1.267**
+and **Java 21**. These versions match the December 11, 2026 development setup.
+
+## Installation
+
+Put Space Mod and these five NeoForge mods in the `mods/` directory on **both the
+client and server**. Use matching versions on both sides.
+
+| Required mod | Tested version | Purpose |
 |---|---|---|
-| Minecraft | 1.21.1 | Only version Create Aeronautics supports |
-| Loader | NeoForge 21.1.267 | Aeronautics is NeoForge-only |
-| Java | 21 | Required by MC 1.21.1 |
-| Create | 6.0.10 | Latest release; the build Sable compiles against |
-| Sable | 2.0.6 | Physics engine behind Aeronautics |
-| Dimensional Sable | 1.1.0 | Required for ship transfers between dimensions |
-| Create Aeronautics | 1.3.3 (2026-11-20) | Latest release |
-| Curios | 9.6.1+1.21.1 | Required (Dec 11): suit, jetpack and boots slots |
+| Create | 6.0.10 | Machinery and crafting |
+| Create Aeronautics | 1.3.3 | Ships and moving contraptions |
+| Sable | 2.0.6 | Physics |
+| Dimensional Sable | 1.1.0 | Ship transfers between dimensions |
+| Curios API | 9.6.1+1.21.1 | Body, back and feet slots for space gear |
 
-For manual installs, include `libs/dimensional_sable-1.1.0.jar` in the mods folder on both client and server. Gradle loads it automatically for development.
+The development build resolves Ponder 1.0.82, Flywheel 1.0.6 and Registrate
+MC1.21-1.3.0+67 alongside Create. The dependency stack also loads Sable Companion 1.6.0,
+Veil 4.3.2, Create Simulated 1.3.3 and Create Offroad 1.3.3. Avoid duplicate copies of
+bundled libraries. JEI 19.76.1.484 and its library MezzConfig 0.7.1 are optional.
+Development runs include both.
 
-## First-time setup (Windows)
-1. Install **JDK 21** (e.g. Eclipse Temurin 21) and **IntelliJ IDEA Community**.
-2. In IntelliJ: *File → Open* → this `spacemod` folder. Let Gradle sync (first sync downloads
-   Minecraft + mods, takes several minutes). If it complains about the JDK, set
-   *Settings → Build Tools → Gradle → Gradle JVM* to 21.
-3. Run the **client** run config (or `gradlew.bat runClient` in a terminal).
-4. In a creative world: `/execute in spacemod:moon run tp @s 0 70 0` to visit the Moon.
+See [mod metadata](src/main/templates/META-INF/neoforge.mods.toml) for version ranges,
+[gradle.properties](gradle.properties) for pinned versions and [build.gradle](build.gradle)
+for how the libraries are loaded.
 
-Build a jar with `gradlew.bat build` → `build/libs/spacemod-0.1.0.jar`.
+## Build and run on Windows
+
+Install JDK 21 and confirm that `libs/dimensional_sable-1.1.0.jar` exists. Gradle
+reads that file directly and downloads the remaining dependencies on the first run.
+Run each command separately in PowerShell from the project root.
+
+```powershell
+.\gradlew.bat build
+.\gradlew.bat runGameTestServer
+.\gradlew.bat runClient
+```
+
+The build produces `build/libs/spacemod-0.1.0.jar`. Use the file matching
+`mod_version` if older builds remain. The GameTest server exits after the suite.
+Close the development client before starting GameTests because both use `run/`.
+The dedicated development server uses `run-server/`.
+
+## In-game checks
+
+Use a disposable round Overworld with cheats enabled. Wait for each test to finish.
+Use `/spacemod help` for the command list.
+
+| Command | What to check |
+|---|---|
+| `/spacemod planet where` | Confirm your position before moving. |
+| `/spacemod test sky` | Check sky rendering and missing or remapped chunks at face changes. |
+| `/spacemod test corners 0` | Tour one corner from three faces. Omit the number for all eight. The tour teleports you, takes screenshots and finishes in Creative mode. |
+| `/spacemod test chunks` | Check server loading at local orbital speed, 300 m up. |
+| `/spacemod test chunks 150 300` | Repeat at 150 m/s. The route must fit five seconds of flight on one face. Reduce speed or face diagonally across the centre if the route is too short. |
+| `/spacemod test gear` | Check equipment detection in Curios and armor slots. |
+| `/spacemod test autoburn` | Exercise the automatic 6 m/s maneuver. |
+| `/spacemod test mappath` | Check predicted orbit paths across spheres of influence. |
+| `/spacemod test chain` | Check chained transfers to the outer moons and the Pluto return route. |
+
+Map path and chain tests run in the background. Wait for the final chat result
+before starting the other test. Both share a pool capped at eight workers.
+The command returns as soon as the test starts. Look for `[mappath]` and
+`[chain]` in the server log for the actual results. When a route enters a planet's
+sphere of influence and then a moon's, the map places the moon relative to the
+planet's displayed position so the incoming paths meet.
+
+The chunk test checks a six-chunk radius around a simulated player after a three-second
+warmup. Passing requires zero nearby holes after warmup and an average server tick of
+at most 50 ms. Check client coverage separately while flying by looking for
+`[chunks] client` in `run/logs/latest.log`. Tour images go to `run/screenshots/cornertour/`.
 
 ## How planets work
 Each planet is three pieces:
@@ -86,7 +135,7 @@ sizes scale every number by size / 16,384. In the X/Z plane (north = -Z):
     minimap, for testing.
   - **Exploration is remembered** in real planet coordinates as PNG tiles under
     `.minecraft/spacemod_maps/<world>/<dimension>/`.
-  - Round planets only for now; flat dimensions (the Moon) get the live minimap only.
+  - Round planets, including the Moon, support the world map. Flat dimensions get the live minimap only.
 - **F3 on a round planet:** your real position and true heading are at the top; the client
   X/Y/Z, block, chunk and facing lines are moved to the bottom ("Client view"), since they are
   only your own flat layout and change when you cross seams and turned edges.
@@ -181,7 +230,7 @@ from you through the corner (seen end-on). It turns with you in 7.5-degree steps
   camera stay continuous, and the decision is deterministic, including exactly on an edge or
   the corner point.
 - **Blocks:** mining or placing changes the one real block, and every place it is drawn updates.
-- **Tour test:** `/spacemod_cornertour [0-7]` (singleplayer, cheats) visits each corner from all
+- **Tour test:** `/spacemod test corners [0-7]` (singleplayer, cheats) visits each corner from all
   three faces: looks around 360 degrees at 6.5 and 2 blocks, looks down from above (also with the
   fan off, for comparison) and walks in from 30 blocks through the corner into both other faces.
   Screenshots go to `screenshots/cornertour/`; `[corner tour]` log lines report real-position
@@ -473,13 +522,8 @@ them; the view moves a row at a time (largest rebuild 38-58 chunks, worst tick u
 `PilotTickets` keeps a manned ship's own chunks ticking (Sable would otherwise put it away under
 its pilot, who is not counted as inside it). Diagnostics: `[ticks]`, `[view]`, `[frames]`, `[seat]`.
 
-**Status (Nov 27): implemented, awaiting integration verification.** Nothing above has been
-observed in a running game yet. The full Gradle build could not be run from the assistant's
-environment (no access to the Maven repositories or the Gradle cache); the new code was only
-compiled file-by-file against the NeoForge jar and the sources of Sable 2.0.6, Sable Companion,
-Veil 4.3.2, JOML, Brigadier, DFU, Mixin, MixinExtras and Bus (remaining errors were only
-libraries missing there: FML, fastutil, netty, authlib). The test numbers above come from an
-imitation of Sable's integrator, not from Sable.
+The early flight estimates above use a simulation of Sable's integrator. For an
+in-game check, use the flight tests listed by `/spacemod test`.
 
 **Altitude references (one rule everywhere).** Every threshold is a world Y of the ship's centre
 (Sable's pose position), the same quantity Sable's air pressure uses:
@@ -524,7 +568,7 @@ orbiting ship:
 loaded and newly generated, the level's loaded-chunk count, and per player the chunks in their
 view and whether their vanilla tickets are suppressed; compare runs with the config on and off.
 
-**Distant planet (globe), first version (Nov 27, awaiting in-game test).**
+**Distant planet (globe)**
 - Survey (`planet/globe/GlobeSurvey`, server): land height (`getBaseHeight`, OCEAN_FLOOR_WG) and
   biome on six face grids, sampled from the world generator on background threads (no chunk is
   generated or loaded). Levels 16, 32, 64, 128 (up to 256) per face side, coarse first, saved in
@@ -533,7 +577,7 @@ view and whether their vanilla tickets are suppressed; compare runs with the con
 - Face textures (`client/globe/GlobeClient`): explored texels use the real map (`MapStore`
   overview, 1 px per chunk); the rest are coloured from the survey (water by depth, ice/snow,
   sand, badlands, grass/forest by biome colour, rock by height, hill shading) and drawn slightly
-  desaturated: approximate, but from the real generator. `/spacemod_globe mark` tints them.
+  desaturated: approximate, but from the real generator. `/spacemod globe mark` tints them.
   Painted a few rows per tick (2 ms budget) on the client thread.
 - Rendering (`client/globe/GlobeRenderer`, `planet/GlobeFrame`): cube-sphere mesh from the same
   face geometry (edge and corner vertices shared exactly: no cracks), centre straight below the
@@ -551,7 +595,7 @@ view and whether their vanilla tickets are suppressed; compare runs with the con
   explored overlay at 1 px per chunk; the flat terrain near you is sheared up to ~30 degrees near
   cube corners relative to the true sphere (the globe follows the sphere).
 
-**Celestial model and local sky (Nov 27, client visuals; awaiting in-game test).**
+**Celestial model and local sky**
 - `orbit/Celestial`: one model for everything. Time = game ticks / 20 (the orbital physics'
   clock; vanilla /time is not used). Planet rotation about +Y at `siderealRotationRate()`, which
   the physics also uses (Flight.frame; currently exactly 2 pi / 1200 s, unchanged). Sun and moon
@@ -570,28 +614,26 @@ view and whether their vanilla tickets are suppressed; compare runs with the con
   light-level darkening follow the local sun; `LocalSkyRenderer` replaces the overworld sky on
   round planets (sun and moon at their true azimuth/elevation, sunset glow under the sun, stars
   fixed in space turning with the planet and visible by day above the atmosphere, sky fading to
-  black above the build limit). `/spacemod_sky` shows the numbers; `/spacemod_sky offset <h>`
+  black above the build limit). `/spacemod sky` shows the numbers; `/spacemod sky offset <h>`
   shifts the visual clock for testing. Config `localSky` in spacemod-globe-client.toml.
 - Offline (`tools/orbit-tests/SkyTest.java`, `sky-last-run.txt`): subsolar point 90 deg, opposite
   side -90 deg, sunrise/sunset 90 deg either side with the right morning/evening, noon elevation
   90 - |latitude| at 45/80/89 N and 60 S, -60..60 over a day at 30 N, globe lighting = sine of the
   sky's sun elevation at every point and chart (incl. turned faces) to 1e-16, continuous across
   face edges, phases cycle over 8 days, physics rotation rate bit-identical.
-- **Not local yet (still vanilla's world-wide day time):** everything on the server: mob spawning
-  and the sky-light level it uses, undead burning, beds/sleeping and phantoms, daylight detectors,
-  crop and sapling growth, villager schedules, `/time`, weather. On the client, the block/sky
-  light *data* is unchanged; only the lightmap darkening is local. So local day/night is visual
-  only: you can see night while the server treats it as day. Not complete until the server's
-  day/night is made local too.
+- **Server daylight** uses `planet/LocalSun` for location-dependent sky darkening,
+  mob sunburn and villager schedules on round planets. Other mods that read the
+  global clock directly may disagree with the local sky. The visual clock offset
+  affects only the client.
 
 **Pregeneration** (`/spacemod pregen start [parallel]`, op; `status`, `stop`, `restart`): generates
-every real face chunk of the planet you're on (6 x (size/16)^2: 24,576 chunks at 4,096, 393,216 at
-16,384), skipping the unused gap areas of the flat layout. 16 chunks in flight by default, each
-held by a `spacemod_pregen` ticket until it is generated, then released to save and unload.
+every real face chunk of the planet you're on (6 x (circumference/64)^2: 24,576 chunks at 4,096, 393,216 at
+16,384), skipping the unused gap areas of the flat layout. Automatic generation is enabled by
+default with `autoPregen = true` and `pregenParallel = 24`. Each chunk is held by a `spacemod_pregen` ticket until it is generated, then released to save and unload.
 Progress is saved (`data/spacemod_pregen.dat`), so `start` after a stop or restart resumes.
 Afterwards a ship crossing the world only reads chunks from disk.
 
-**Diagnostics** (server config `diagnostics`, default on):
+**Diagnostics** are available with the server setting `diagnostics = true` (off by default).
 - `[flight calib]` once a second while engines fire: Sable mass, engine count, configured and
   applied thrust, weight and TWR at the current altitude, expected and measured non-gravity
   acceleration.
@@ -608,10 +650,8 @@ Afterwards a ship crossing the world only reads chunks from disk.
 - Rails only for one-body ships; joined ships (bearings, propellers) stay in physics mode.
 - An unloaded ship stays where Sable holds it until it is recovered or its chunk loads; it is
   not simulated while unloaded (only placed along its orbit when it loads).
-- One planet (the overworld). The Moon is a separate, flat dimension, and Sable cannot move a
-  ship between dimensions, so transfers need a different approach (see Ideas).
-- No fuel, mass budget, staging, drag model or reentry heating yet; Sable's universal drag acts
-  inside the atmosphere. Nothing renders the planet as a sphere from orbit yet.
+- For fuel, automatic burns and travel between worlds, see the later flight guidance
+  and solar system sections.
 
 ## Curved world from altitude (Nov 27)
 
@@ -781,9 +821,8 @@ of the raise off; 17 deg, 1.2%; 84 deg, 22%; 169 deg, 54%. So the map says nothi
 a 30 deg plane change behave the same way (0.7 s burn: exact; 18 s burn at 2 m/s^2: 2 deg of
 inclination left). Our orbits are short (minutes), so even modest burns span many degrees.
 
-**Not yet:** the node and hold are not saved with the world (lost on reload); applied delta-v
-includes atmospheric drag if burning low; no auto-throttle or auto-cutoff; mass is constant (no
-fuel); one node only.
+For automatic throttle and cutoff, use **B** or the map's **Auto burn** button.
+The solar system section describes the controller and its cutoff tolerance.
 
 ## Solar system and spaceflight (Nov 28 – Dec 6)
 Everything below runs on patched conics: each body has a circular orbit, a sphere of influence
@@ -989,18 +1028,35 @@ are in the claude.ai project ("spacemod ksp style planets").
   Overworld's sphere of influence) and the next tick made yet another bubble, further out each time
   (111 in a minute, a plain blue sky). Adopting now moves the bounds too (`SpaceBubbles.adopt`).
 
-### Known issues
-- None open from Dec 6–10 (moons partly behind a giant, Saturn all-in-one plans and moon → planet
-  plans were fixed on Dec 10).
+### Interpreting seam and rendering diagnostics
 
-## Deferred work (recorded Nov 27)
-- **Local server day/night.** The client sky and globe follow the local sun (Celestial / SkyMath),
-  but gameplay still uses the global clock in places. Before changing any of them, inspect each
-  real check in the code rather than assuming it follows `Level.getDayTime()`: mob spawning
-  (light level from sky darkness vs. explicit time checks), undead burning (`isSunBurnTick`),
-  beds and sleeping, phantoms, villager schedules, daylight detectors, crop/sapling growth
-  (light), weather/thunder, and other mods' time checks. Some read skyDarken (a level-wide
-  value), some the time of day, some only block light.
+- For a frame-time comparison, stand in one place with the minimap visible for
+  30 seconds, then repeat with **Toggle minimap** disabled. The full debug screen
+  hides the minimap, so keep that setting consistent. The minimap waits ten ticks
+  between completed scans and starting a new one while you stand still. Moving
+  to another block or changing zoom bypasses that wait.
+- Planet rings reuse their geometry and colors across frames. Shadows and projected
+  positions still update every frame. Distant planets use fewer vertices. Zoom
+  in to check ring edges and shadows, then check them again at normal field of view.
+  Survey writes invalidate cached sky maps. A refresh with unchanged pixels keeps
+  the existing GPU texture.
+
+- A walking seam crossing should leave the sky and nearby blocks stable. Check
+  `[corner tour]` for gaps, position jumps and blocks that moved on screen.
+  A distant teleport between corners can require a new view and fresh terrain.
+  Large position corrections reset the client speed sample.
+- `[chunks]` reports paired replacements, expired copies and nearby clears. A pair
+  retires the previous chunk and delivers the new one together. Stale copies are
+  cleared after four ticks or when they enter the nearby 7x7 square. The sender
+  prioritizes that square and expiring swaps, then limits ordinary work based on
+  recent packet cost and time already spent in the tick.
+- Veil can warn about a missing Iris pipeline when Iris is absent. The vanilla
+  translucent emissive shader can also warn about an unused `Sampler2`. Check for
+  separate compile or link errors if terrain disappears.
+
+## Deferred work
+- **Local daylight compatibility.** Check remaining global time consumers, especially
+  third-party mechanics, against the local sky before changing their behavior.
 - **Visual polish.** Sky/globe details: atmosphere limb glow, terminator softness, night-side city
   lights, moon on the globe, better water underlay blending, marker icons as textures.
 

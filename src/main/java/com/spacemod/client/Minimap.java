@@ -61,6 +61,8 @@ public final class Minimap {
     private static int frontCx, frontCz, frontZoom = 1; // block at the image centre
     private static int backCx, backCz, backZoom = 1, backRow = SIZE; // SIZE = not filling
     private static boolean frontValid;
+    private static java.lang.ref.WeakReference<ClientLevel> imageLevel = new java.lang.ref.WeakReference<>(null);
+    private static int lastSwapTick;
 
     // ------------------------------------------------------------------ input
 
@@ -87,7 +89,17 @@ public final class Minimap {
     /** Fills a few rows of the back image; swaps it to the front when complete. */
     private static void work(ClientLevel level, LocalPlayer player) {
         int zoom = ZOOMS[zoomIndex];
-        if (backRow >= SIZE) { // start a new image around the player
+        if (imageLevel.get() != level) {
+            imageLevel = new java.lang.ref.WeakReference<>(level);
+            frontValid = false;
+            backRow = SIZE;
+        }
+        if (backRow >= SIZE) {
+            // Refresh terrain edits while stationary, but avoid continuously
+            // sampling 36,864 columns when only the HUD rotation has changed.
+            int age = player.tickCount - lastSwapTick;
+            if (frontValid && zoom == frontZoom && player.getBlockX() == frontCx
+                    && player.getBlockZ() == frontCz && age >= 0 && age < 10) return;
             backCx = player.getBlockX();
             backCz = player.getBlockZ();
             backZoom = zoom;
@@ -114,6 +126,7 @@ public final class Minimap {
             frontCx = backCx;
             frontCz = backCz;
             frontZoom = backZoom;
+            lastSwapTick = player.tickCount;
             frontValid = true;
         }
     }

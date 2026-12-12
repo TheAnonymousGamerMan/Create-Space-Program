@@ -19,6 +19,13 @@ public final class ChunkWatchClient {
     private static double speed;
     private static long ticks;
 
+    // Do not let a teleport contribute to either the current one-second
+    // sample or the next five-second report. Keep the reporting cadence.
+    public static void resetMotion() {
+        last = null;
+        speed = 0;
+    }
+
     public static void init() {
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> tick());
     }
@@ -39,7 +46,7 @@ public final class ChunkWatchClient {
 
     private static void tick() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null) { last = null; return; }
+        if (mc.level == null || mc.player == null) { resetMotion(); return; }
         ticks++;
         if (ticks % 20 == 0) {
             Vec3 at = mc.player.position();

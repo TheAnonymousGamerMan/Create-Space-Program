@@ -5,6 +5,7 @@ import com.spacemod.planet.CubeSphere.Face;
 import com.spacemod.planet.CubeSphere.V3;
 import io.netty.buffer.ByteBuf;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -29,7 +30,7 @@ import java.util.UUID;
  * A small picture of a whole planet for drawing it in another planet's sky (the Moon from the
  * Overworld, the Overworld from the Moon): a longitude/latitude map of its surface colours,
  * averaged from the pregen map survey (MapSurvey). Built on a background thread from the survey
- * files, cached for a few minutes, sent to clients that ask.
+ * files, cached until the survey changes, sent to clients that ask.
  *
  * Pixels with no survey data are sent as 0,0,0 (the client fills them with a plain colour);
  * real black is sent as 1,1,1.
@@ -45,6 +46,20 @@ public final class SkyTexture {
     private static final Map<String, Built> CACHE = new HashMap<>();
     private static final Map<String, Set<UUID>> WAITING = new HashMap<>();
 
+    // Server-thread only. A write during a build also invalidates the in-flight
+    // result on the next refresh. Unchanged worlds never need a periodic rebuild.
+    private static final Set<ResourceLocation> CHANGED = new HashSet<>();
+
+    static void surveyChanged(ResourceLocation id) {
+        CHANGED.add(id);
+    }
+
+    static void clear() {
+        CACHE.clear();
+        WAITING.clear();
+        CHANGED.clear();
+    }
+
     // ------------------------------------------------------------------ server
 
     private static void request(ServerPlayer player, ResourceLocation id) {
@@ -55,7 +70,7 @@ public final class SkyTexture {
         if (planet == null) return;
         String key = id + "/" + planet.circumference();
         Built b = CACHE.get(key);
-        if (b != null && System.currentTimeMillis() - b.time < FRESH_MS) {
+        if (b != null && (!CHANGED.contains(id) || System.currentTimeMillis() - b.time < FRESH_MS)) {
             send(player, id, b.bands);
             return;
         }
@@ -68,6 +83,8 @@ public final class SkyTexture {
         wait.add(player.getUUID());
         WAITING.put(key, wait);
         MapSurvey.flushAll(server);
+        CHANGED.remove(id);
+        Set<UUID> requesters = wait;
         int circumference = planet.circumference();
         Thread t = new Thread(() -> {
             List<byte[]> z;
@@ -87,11 +104,14 @@ public final class SkyTexture {
             List<byte[]> done = z;
             double ms = (System.nanoTime() - t0) / 1e6;
             server.execute(() -> {
+                if (WAITING.get(key) != requesters) return; // world closed
                 Set<UUID> who = WAITING.remove(key);
-                if (done == null) return;
+                if (done == null) {
+                    CHANGED.add(id);
+                    return;
+                }
                 CACHE.put(key, new Built(System.currentTimeMillis(), done));
                 SpaceMod.LOGGER.info("[sky texture] built {} ({}x{}, {} bytes, {} ms)", id, W, H, done.stream().mapToInt(a -> a.length).sum(), Math.round(ms));
-                if (who == null) return;
                 for (UUID u : who) {
                     ServerPlayer p = server.getPlayerList().getPlayer(u);
                     if (p != null) send(p, id, done);
@@ -109,9 +129,10 @@ public final class SkyTexture {
     /** RGB bytes, W x H, row 0 = north pole; column 0 = longitude -180. */
     private static byte[] build(MinecraftServer server, ResourceKey<Level> dim, int circumference) {
         CubeSphere sphere = CubeSphere.of(circumference);
-        // 3 x 3 samples per pixel, grouped by survey region so each file is read once
+        // Pack the destination pixel and source offset into one primitive.
+        // This avoids over two million temporary arrays per 1024 x 512 map.
         final int SUB = 2;
-        Long2ObjectOpenHashMap<List<int[]>> byRegion = new Long2ObjectOpenHashMap<>();
+        Long2ObjectOpenHashMap<LongArrayList> byRegion = new Long2ObjectOpenHashMap<>();
         for (int py = 0; py < H; py++) {
             for (int px = 0; px < W; px++) {
                 for (int sy = 0; sy < SUB; sy++) {
@@ -124,25 +145,27 @@ public final class SkyTexture {
                         int bx = (int) Math.floor(sphere.x(f, p)), bz = (int) Math.floor(sphere.z(f, p));
                         int rx = Math.floorDiv(bx, MapSurvey.REGION), rz = Math.floorDiv(bz, MapSurvey.REGION);
                         long k = ((long) rx << 32) ^ (rz & 0xFFFFFFFFL);
-                        byRegion.computeIfAbsent(k, q -> new ArrayList<>())
-                                .add(new int[]{py * W + px, Math.floorMod(bz, MapSurvey.REGION) * MapSurvey.REGION + Math.floorMod(bx, MapSurvey.REGION)});
+                        int offset = Math.floorMod(bz, MapSurvey.REGION) * MapSurvey.REGION + Math.floorMod(bx, MapSurvey.REGION);
+                        byRegion.computeIfAbsent(k, q -> new LongArrayList()).add(((long) (py * W + px) << 32) | offset);
                     }
                 }
             }
         }
-        long[] sum = new long[W * H * 4];
+        int[] sum = new int[W * H * 4]; // four samples, at most 1020 per channel
         for (var e : byRegion.long2ObjectEntrySet()) {
             long k = e.getLongKey();
             int rx = (int) (k >> 32), rz = (int) k;
             byte[] data = MapSurvey.readColours(MapSurvey.regionFile(server, dim, rx, rz));
             if (data == null) continue;
-            for (int[] s : e.getValue()) {
-                int b = data[s[1]] & 0xFF;
+            LongArrayList samples = e.getValue();
+            for (int i = 0; i < samples.size(); i++) {
+                long sample = samples.getLong(i);
+                int b = data[(int) sample] & 0xFF;
                 if (b == 0) continue;
                 MapColor mc = MapColor.byId(b >> 2);
                 if (mc == MapColor.NONE) continue;
                 int abgr = mc.calculateRGBColor(MapColor.Brightness.byId(b & 3));
-                int o = s[0] * 4;
+                int o = (int) (sample >>> 32) * 4;
                 sum[o]++;
                 sum[o + 1] += abgr & 0xFF;
                 sum[o + 2] += (abgr >> 8) & 0xFF;

@@ -388,7 +388,7 @@ public final class CornerGameTests {
                 int priority = v.priority(cell.canonicalChunk(), true, 100);
                 r.check(priority == com.spacemod.seam.ChunkBudget.deliveryOrder(
                         cell.clientChunkX() - net.minecraft.world.level.ChunkPos.getX(v.clientChunk()),
-                        cell.clientChunkZ() - net.minecraft.world.level.ChunkPos.getZ(v.clientChunk()), 12, 2),
+                        cell.clientChunkZ() - net.minecraft.world.level.ChunkPos.getZ(v.clientChunk()), 12, 3),
                         "wrong client copy prioritized");
                 Packet<?> copy = PacketFolding.toClient(p, packet);
                 r.check(copy instanceof ClientboundLevelChunkWithLightPacket c
@@ -405,6 +405,10 @@ public final class CornerGameTests {
                 v.swaps.defer(slot, 100);
                 v.swaps.defer(slot, 101);
                 v.extraCopies.add(slot);
+                if (!com.spacemod.seam.ChunkSwaps.nearby(slot, v.clientChunk())) {
+                    r.check(v.priority(cell.canonicalChunk(), true, 101) < priority,
+                            "waiting replacement did not outrank an ordinary copy");
+                }
                 v.sendingCopies.add(cell.canonicalChunk());
                 List<Packet<?>> updates = new ArrayList<>();
                 unbundle(PacketFolding.toClient(p, new ClientboundBlockUpdatePacket(

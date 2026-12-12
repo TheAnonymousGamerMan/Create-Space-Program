@@ -1,8 +1,6 @@
 package com.spacemod.space;
 
 import com.mojang.brigadier.context.CommandContext;
-import com.spacemod.SpaceMod;
-import com.spacemod.orbit.Celestial;
 import com.spacemod.orbit.D3;
 import com.spacemod.orbit.Kepler;
 import com.spacemod.orbit.Maneuver;
@@ -12,11 +10,9 @@ import com.spacemod.orbit.SolarSystem;
 import com.spacemod.orbit.TransferPlanner;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.network.chat.Component;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -40,24 +36,9 @@ public final class MapPathTest {
     }
 
     private static int run(CommandContext<CommandSourceStack> c) {
-        CommandSourceStack src = c.getSource();
-        List<String> lines = new ArrayList<>(), problems = new ArrayList<>();
-        try {
-            SolarSystem s = Celestial.system();
-            double t0 = src.getServer().overworld().getGameTime() / 20.0;
+        return TrajectoryTest.start(c.getSource(), "mappath", "Map path test", (s, t0, lines, problems) -> {
             for (String[] tr : TRIPS) trip(s, s.byName(tr[0]), s.byName(tr[1]), t0, lines, problems);
-        } catch (Exception e) {
-            problems.add("the test crashed: " + e);
-            SpaceMod.LOGGER.error("[mappath] test crashed", e);
-        }
-        for (String l : lines) {
-            src.sendSuccess(() -> Component.literal(l), false);
-            SpaceMod.LOGGER.info("[mappath] {}", l);
-        }
-        String end = problems.isEmpty() ? "Map path test PASSED" : "Map path test found problems: " + String.join("; ", problems);
-        src.sendSuccess(() -> Component.literal(end), false);
-        SpaceMod.LOGGER.info("[mappath] {}", end);
-        return problems.isEmpty() ? 1 : 0;
+        });
     }
 
     private static void trip(SolarSystem s, SolarSystem.Body home, SolarSystem.Body target, double t0, List<String> lines, List<String> problems) {

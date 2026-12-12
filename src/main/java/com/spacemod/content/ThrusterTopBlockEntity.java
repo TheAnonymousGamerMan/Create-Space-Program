@@ -25,7 +25,7 @@ import org.joml.Vector3d;
  */
 public class ThrusterTopBlockEntity extends BlockEntity implements BlockEntitySubLevelActor, Engine {
     /** A two-block engine: this many engine units (FlightConfig engineThrust) for an iron base. */
-    public static final double THRUST_FACTOR = 2.0;
+    public static final double THRUST_FACTOR = 1.5;
 
     /** The gimbal's tilt now (ship axes, radians; see Gimbal), worked out on the physics tick, passed to the base each tick. */
     private volatile double[] tilt = new double[3];

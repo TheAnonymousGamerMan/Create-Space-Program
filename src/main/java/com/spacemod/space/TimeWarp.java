@@ -360,7 +360,6 @@ public final class TimeWarp {
         if (home == null) return "Where are you? (no reference body)";
         for (PlanJob j : PLANS) if (j.player() == p) return "Already planning...";
         ONWARD.remove(p.getUUID()); // a new plan replaces one that was going on past its first stop
-        if (home != sys.sun) CRUISE.remove(p.getUUID()); // and its course corrections (a plan from round the Sun is one itself)
         // a moon of another planet (Mars -> Io, Dec 6): first to that planet, then plan again from round it
         final SolarSystem.Body target = firstStop(home, asked);
         String via = target == asked ? "" : String.format(" First stop: %s (%s goes round it); there a capture node is set at periapsis, and after it the plan goes on to %s by itself.",
@@ -419,11 +418,14 @@ public final class TimeWarp {
                     SpaceBubbles.isSpace(j.player().serverLevel()) ? " — warp to it with the > key or /csp warp to node" : "") : "");
             // a trip to another planet (Dec 10): course corrections on the way, by themselves
             SolarSystem.Body tb = Celestial.system().byName(j.target());
-            // (from a planet only: a moon's way down to its planet needs none, Dec 10)
+            // A successful re-plan replaces the old destination, including while already in solar orbit.
+            if (set) CRUISE.remove(j.player().getUUID());
             SolarSystem.Body hb = c == null ? null : homeOf(j.player(), c, Celestial.system());
-            if (set && tb != null && tb.parent == Celestial.system().sun && hb != null && hb.parent == Celestial.system().sun) {
+            if (set && tb != null && tb.parent == Celestial.system().sun && hb != null
+                    && (hb == Celestial.system().sun || hb.parent == Celestial.system().sun)) {
                 CRUISE.put(j.player().getUUID(), new Cruise(j.ship(), j.target(), j.aim(), plan.dv()));
-                msg += " Once you're out round the Sun, a course correction is planned for you.";
+                msg += hb == Celestial.system().sun ? " Course check after the burn."
+                        : " Once you're out round the Sun, a course correction is planned for you.";
             }
             if (set && j.onward() != null) {
                 ONWARD.put(j.player().getUUID(), new OnwardLeg(j.ship(), j.target(), j.onward(), j.onwardAim()));
@@ -552,6 +554,7 @@ public final class TimeWarp {
                 }
                 case 1, 3 -> {
                     if (cr.job == null || !cr.job.isDone()) continue;
+                    if (c.nodeActive) { cr.stage--; continue; } // re-evaluate after the intervening maneuver
                     TransferPlanner.Plan q;
                     try { q = cr.job.get(); } catch (Exception ex) { q = null; SpaceMod.LOGGER.error("[plan] correction failed", ex); }
                     boolean second = cr.stage == 3;

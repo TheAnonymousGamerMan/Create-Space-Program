@@ -88,7 +88,7 @@ public record OrbitList(ResourceLocation dimension, double mu, double radius, Li
                 if (c.latest == null) continue;
                 seen.add(e.getKey().getUniqueId());
                 var reg = SpacecraftRegistry.get(level.getServer()).get(e.getKey().getUniqueId());
-                add(list, pf, mu, label(e.getKey().getUniqueId(), reg == null ? "" : reg.name), c.latestTime, real(c.latest, k));
+                add(list, pf, mu, label(e.getKey().getUniqueId(), !c.shipName.isEmpty() ? c.shipName : reg == null ? "" : reg.name), c.latestTime, real(c.latest, k));
             }
             // ships in space whose bubble orbits this planet (their state is about it, in its local frame)
             ServerLevel space = level.getServer().getLevel(com.spacemod.space.SpaceBubbles.SPACE);
@@ -99,7 +99,7 @@ public record OrbitList(ResourceLocation dimension, double mu, double radius, Li
                     if (c.latest == null || !bodyName.equals(c.spaceRef)) continue;
                     seen.add(e.getKey().getUniqueId());
                     var reg = SpacecraftRegistry.get(level.getServer()).get(e.getKey().getUniqueId());
-                    add(list, pf, mu, label(e.getKey().getUniqueId(), reg == null ? "" : reg.name), c.latestTime, c.latest);
+                    add(list, pf, mu, label(e.getKey().getUniqueId(), !c.shipName.isEmpty() ? c.shipName : reg == null ? "" : reg.name), c.latestTime, c.latest);
                 }
                 // unloaded ships in space: their last saved canonical state (two-body about that body)
                 com.spacemod.space.BubbleData bd = com.spacemod.space.BubbleData.get(space);

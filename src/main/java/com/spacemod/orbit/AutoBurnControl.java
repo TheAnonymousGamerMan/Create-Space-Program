@@ -16,6 +16,22 @@ public final class AutoBurnControl {
         return secondsToNode <= 0.5 * left / accel + TICK / 2;
     }
 
+    /** Fraction of the next tick inside the centered burn window. Put sub-tick burns
+     * on the nearest tick midpoint so a tiny first pulse can't end them prematurely. */
+    public static double openingPulse(double secondsToNode, double left, double accel) {
+        double duration = left / accel;
+        if (duration <= TICK) return secondsToNode <= TICK ? duration / TICK : 0;
+        return Math.clamp(1 + (duration / 2 - secondsToNode) / TICK, 0, 1);
+    }
+
+    public static double vacuumThrottle(D3 remaining, D3 heading, double accel) {
+        if (heading == null || !(accel > 0)) return 0;
+        // A full final pulse along this heading must leave room for steering error.
+        if (remaining.cross(heading).length() > TOLERANCE / 2)
+            return throttle(remaining, heading, accel, 0);
+        return Math.clamp(remaining.dot(heading) / (accel * TICK), 0, 1);
+    }
+
     /** Estimate only forward assistance. Never extrapolate a collision beyond the drag estimate. */
     public static double assist(double measured, double engineDv, double dragAccel) {
         return Math.max(0, Math.min(measured - engineDv, dragAccel * TICK));

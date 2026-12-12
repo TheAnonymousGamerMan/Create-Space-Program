@@ -29,9 +29,9 @@ public final class FlightConfig {
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
         b.push("flight");
-        ENGINE_THRUST = b.comment("Thrust unit at full throttle, in Sable force units (an iron Thruster gives 2 of these)",
+        ENGINE_THRUST = b.comment("Thrust unit at full throttle, in Sable force units (an iron Thruster gives 1.5 of these)",
                         "(Sable mass units x m/s^2; most blocks weigh 1 mass unit, and surface gravity is 11 m/s^2,",
-                        "so one engine lifts about thrust / 11 blocks)")
+                        "so one iron Thruster lifts about 1.5 x engineThrust / 11 blocks)")
                 .defineInRange("engineThrust", 1500.0, 0.0, 1.0e7);
         SPACE_THRUST_SCALE = b.comment("Engine thrust above the atmosphere, as a fraction of engineThrust (fades in over the top",
                         "100 m of the atmosphere, so launches keep full power). Orbits here are small and slow (about 70 m/s),",

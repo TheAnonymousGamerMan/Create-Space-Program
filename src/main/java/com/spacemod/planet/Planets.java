@@ -4,6 +4,7 @@ import com.spacemod.SpaceMod;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.presets.WorldPreset;
 import javax.annotation.Nullable;
 
 import java.util.HashMap;
@@ -16,6 +17,10 @@ import java.util.stream.Collectors;
 /** All planets in the mod. */
 public final class Planets {
     private Planets() {}
+
+    /** Initial choice only. Existing worlds keep their original generator settings. */
+    public static final ResourceKey<WorldPreset> NEW_WORLD_PRESET =
+            ResourceKey.create(Registries.WORLD_PRESET, SpaceMod.id("planet_4096"));
 
     /**
      * Overworld. Its size is chosen per world (World Type on the Create World screen, see

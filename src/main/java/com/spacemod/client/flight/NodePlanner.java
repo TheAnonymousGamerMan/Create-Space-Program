@@ -307,7 +307,7 @@ public final class NodePlanner {
             apsis(g, font, v, post.positionAt(0), "Pe", post.rp - R, toNode + post.timeToPeriapsis(), PIN_ORANGE);
             if (post.closed()) apsis(g, font, v, post.positionAt(Math.PI), "Ap", post.ra - R, toNode + post.timeToApoapsis(), PIN_ORANGE);
         }
-        point(g, font, v, s.r(), 0xFFFFFFFF, "Ship");
+        point(g, font, v, s.r(), 0xFFFFFFFF, t == null || t.shipName().isEmpty() ? "Ship" : t.shipName());
         nodeX = Double.NaN;
         handlesShown = false;
         if (atNode != null) drawNode(g, font, v, w);

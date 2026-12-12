@@ -1,6 +1,7 @@
 package com.spacemod.flight;
 
 import com.spacemod.SpaceMod;
+import com.spacemod.content.FlightComputerMenu;
 import com.spacemod.orbit.D3;
 import com.spacemod.orbit.PlanetFrame;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -49,7 +50,7 @@ public final class FlightNet {
                             double remX, double remY, double remZ,
                             float holdError, double headX, double headY, double headZ,
                             double topX, double topY, double topZ, byte auto,
-                            double fuel, double fuelCapacity, double deltaV)
+                            double fuel, double fuelCapacity, double deltaV, String shipName)
             implements CustomPacketPayload {
         public static final Type<Telemetry> TYPE = new Type<>(SpaceMod.id("flight_telemetry"));
         public static final StreamCodec<FriendlyByteBuf, Telemetry> CODEC = StreamCodec.of(
@@ -94,6 +95,7 @@ public final class FlightNet {
                     buf.writeDouble(p.fuel);
                     buf.writeDouble(p.fuelCapacity);
                     buf.writeDouble(p.deltaV);
+                    buf.writeUtf(p.shipName, FlightComputerMenu.MAX_NAME);
                 },
                 buf -> new Telemetry(buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
                         buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
@@ -103,7 +105,7 @@ public final class FlightNet {
                         buf.readDouble(), buf.readDouble(), buf.readDouble(),
                         buf.readFloat(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
                         buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readByte(),
-                        buf.readDouble(), buf.readDouble(), buf.readDouble()));
+                        buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readUtf(FlightComputerMenu.MAX_NAME)));
 
         public D3 r() {
             return new D3(rx, ry, rz);
@@ -186,7 +188,10 @@ public final class FlightNet {
     public static java.util.function.Consumer<Telemetry> clientReceiver = t -> {};
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        var r = event.registrar("4").optional(); // "4": auto burn (Dec 5)
+        var r = event.registrar("5").optional(); // named ship telemetry
+        r.playToServer(FlightComputerMenu.Save.TYPE, FlightComputerMenu.Save.CODEC, (payload, context) -> {
+            if (context.player() instanceof ServerPlayer player) context.enqueueWork(() -> payload.apply(player));
+        });
         r.playToServer(Input.TYPE, Input.CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player) context.enqueueWork(() -> input(player, payload));
         });
@@ -298,7 +303,7 @@ public final class FlightNet {
                     c.nodeActive, c.nodeTime, c.nodePro, c.nodeNrm, c.nodeRad, rem.x(), rem.y(), rem.z(),
                     (float) c.holdErrorDeg, h == null ? Double.NaN : h.x(), h == null ? 0 : h.y(), h == null ? 0 : h.z(),
                     up == null ? Double.NaN : up.x(), up == null ? 0 : up.y(), up == null ? 0 : up.z(), c.autoState,
-                    Double.isInfinite(c.deltaV) ? -1 : c.fuel, c.fuelCapacity, Double.isInfinite(c.deltaV) ? -1 : c.deltaV));
+                    Double.isInfinite(c.deltaV) ? -1 : c.fuel, c.fuelCapacity, Double.isInfinite(c.deltaV) ? -1 : c.deltaV, c.shipName));
         }
     }
 }

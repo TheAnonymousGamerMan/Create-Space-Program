@@ -931,7 +931,7 @@ public final class WorldMapScreen extends Screen {
                     com.spacemod.client.flight.NodePlanner.drawOrbitPath(g, v, o.sample(720, R, ext), 0xFF000000 | hue, 0x60000000 | hue, 2.2F);
                     drawApsides(g, v, o, R);
                     g.fill((int) q[0] - 3, (int) q[1] - 3, (int) q[0] + 3, (int) q[1] + 3, 0xFFFFFFFF);
-                    g.drawString(font, "You" + orbitNote(o, R), (int) q[0] + 5, (int) q[1] - 4, 0xFFFFFFFF, true);
+                    g.drawString(font, ownShipLabel() + orbitNote(o, R), (int) q[0] + 5, (int) q[1] - 4, 0xFFFFFFFF, true);
                 });
                 continue;
             }
@@ -1041,7 +1041,11 @@ public final class WorldMapScreen extends Screen {
         double[] q = v.project(s.r());
         if (q == null) return;
         g.fill((int) q[0] - 3, (int) q[1] - 3, (int) q[0] + 3, (int) q[1] + 3, 0xFFFFFFFF);
-        g.drawString(font, "You" + orbitNote(o, R), (int) q[0] + 5, (int) q[1] - 4, 0xFFFFFFFF, true);
+        g.drawString(font, ownShipLabel() + orbitNote(o, R), (int) q[0] + 5, (int) q[1] - 4, 0xFFFFFFFF, true);
+    }
+    private static String ownShipLabel() {
+        var telemetry = com.spacemod.client.flight.FlightClient.latestTelemetry();
+        return telemetry == null || telemetry.shipName().isEmpty() ? "You" : telemetry.shipName();
     }
     private double mouseX, mouseY;
 

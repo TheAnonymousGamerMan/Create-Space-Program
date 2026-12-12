@@ -89,7 +89,7 @@ public final class FlightCommand {
         boolean noSeat = net.minecraft.core.registries.BuiltInRegistries.BLOCK
                 .get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("create", "white_seat")) == net.minecraft.world.level.block.Blocks.AIR;
         ctx.getSource().sendSuccess(() -> Component.literal("Test rocket built with a Creative Fluid Tank of Rocket Fuel" + (noSeat ? " (no Create seat found: add one)" : "")
-                + ". Sit in the seat; R/F throttle, Z full, X cut, W/S A/D Q/E steer, O orbit map."), true);
+                + ". Right-click the Flight Computer to name the ship and set Redstone Links. Sit in the seat to fly. R/F throttle, Z full, X cut, W/S A/D Q/E steer, M orbit map."), true);
         return 1;
     }
 

@@ -185,6 +185,11 @@ public final class FlightHud {
         panel = new int[]{left, top, right, bottom};
         g.fill(left, top, right, bottom, 0xA0101418);
         g.fill(left, top, right, top + 1, 0x60FFFFFF);
+        if (!t.shipName().isEmpty()) {
+            int w = font.width(t.shipName());
+            g.fill(cx - w / 2 - 5, top - 13, cx + w / 2 + 5, top, 0xCC101418);
+            g.drawCenteredString(font, t.shipName(), cx, top - 10, 0xFF98E9FF);
+        }
 
         // bezel and ball
         disc(g, cx, cy, r + 3, 0xFF1C1F24);

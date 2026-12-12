@@ -50,6 +50,8 @@ public class SpaceModClient {
                 e -> MousePacing.Phase.CLIENT_TICK.end());
         modEventBus.addListener(SpaceModClient::registerGuiLayers);
         modEventBus.addListener(SpaceModClient::registerKeys);
+        modEventBus.addListener(net.neoforged.neoforge.client.event.RegisterMenuScreensEvent.class,
+                e -> e.register(com.spacemod.content.FlightComputerMenu.TYPE.get(), com.spacemod.client.flight.FlightComputerScreen::new));
         modEventBus.addListener(ShipClassWarmup::setup);
         modEventBus.addListener(com.spacemod.client.sky.JupiterTexture::prepare);
         modEventBus.addListener(com.spacemod.client.sky.MoonEffects::register);

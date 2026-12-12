@@ -4,6 +4,8 @@ import com.spacemod.content.FlightComputerBlock;
 import com.spacemod.content.SpaceBlocks;
 import com.spacemod.content.ThrusterBaseBlockEntity;
 import com.simibubi.create.foundation.ponder.CreateSceneBuilder;
+import com.simibubi.create.content.redstone.link.RedstoneLinkBlock;
+import com.simibubi.create.content.redstone.link.RedstoneLinkBlockEntity;
 import net.createmod.catnip.math.Pointing;
 import net.createmod.ponder.api.PonderPalette;
 import net.createmod.ponder.api.scene.SceneBuilder;
@@ -124,7 +126,7 @@ public final class SpacePonderScenes {
                 .pointAt(util.vector().topOf(fc)).placeNearTarget();
         scene.idle(90);
 
-        scene.overlay().showText(90).text("Sit in a seat on the ship to fly: W / S pitch, A / D yaw, Q / E roll, R / F throttle, O the orbit map")
+        scene.overlay().showText(90).text("Sit in a seat on the ship to fly: W / S pitch, A / D yaw, Q / E roll, R / F throttle, M opens the orbit map")
                 .pointAt(util.vector().topOf(seat)).placeNearTarget().attachKeyFrame();
         scene.idle(100);
         scene.overlay().showText(80).text("The flight display shows the Rocket Fuel left in the ship's Create Fluid Tanks and the delta-v (change of speed) it can still give")
@@ -133,6 +135,42 @@ public final class SpacePonderScenes {
         scene.overlay().showText(80).text("It has small reaction wheels inside; add Reaction Wheels to turn heavier ships faster")
                 .pointAt(util.vector().blockSurface(fc, Direction.WEST)).placeNearTarget().colored(PonderPalette.BLUE);
         scene.idle(90);
+
+        scene.overlay().showControls(util.vector().topOf(fc), Pointing.DOWN, 55).rightClick();
+        scene.overlay().showText(90).text("Right-click the Flight Computer to name your ship. Save to show its name on the flight display and orbit map.")
+                .pointAt(util.vector().blockSurface(fc, Direction.WEST)).placeNearTarget().attachKeyFrame();
+        scene.idle(100);
+        scene.overlay().showText(105).text("Select the two slots beside Yaw left and copy an iron ingot and redstone dust from your inventory. Save the settings.")
+                .pointAt(util.vector().blockSurface(fc, Direction.WEST)).placeNearTarget().attachKeyFrame();
+        scene.overlay().showControls(util.vector().topOf(fc), Pointing.DOWN, 45).withItem(new ItemStack(Items.IRON_INGOT));
+        scene.idle(50);
+        scene.overlay().showControls(util.vector().topOf(fc), Pointing.DOWN, 45).withItem(new ItemStack(Items.REDSTONE));
+        scene.idle(65);
+        BlockPos link = util.grid().at(1, 2, 2);
+        scene.world().setBlock(link, com.simibubi.create.AllBlocks.REDSTONE_LINK.getDefaultState()
+                .setValue(RedstoneLinkBlock.FACING, Direction.UP).setValue(RedstoneLinkBlock.RECEIVER, true), false);
+        scene.world().showSection(util.select().position(link), Direction.DOWN);
+        scene.idle(10);
+        scene.overlay().showText(90).text("Set a Create Redstone Link to receive. Match the two items in the same order on the receiver.")
+                .pointAt(util.vector().centerOf(link)).placeNearTarget();
+        scene.idle(20);
+        scene.world().modifyBlockEntityNBT(util.select().position(link), RedstoneLinkBlockEntity.class,
+                tag -> tag.put("FrequencyFirst", new ItemStack(Items.IRON_INGOT).saveOptional(scene.world().getHolderLookupProvider())));
+        scene.idle(30);
+        scene.world().modifyBlockEntityNBT(util.select().position(link), RedstoneLinkBlockEntity.class,
+                tag -> tag.put("FrequencyLast", new ItemStack(Items.REDSTONE).saveOptional(scene.world().getHolderLookupProvider())));
+        scene.idle(50);
+        scene.overlay().showText(85).text("Hold A to power the receiver while yawing left. Release A to switch it off.")
+                .pointAt(util.vector().centerOf(link)).placeNearTarget().attachKeyFrame();
+        scene.idle(15);
+        scene.world().modifyBlock(link, s -> s.setValue(RedstoneLinkBlock.POWERED, true), false);
+        scene.effects().indicateRedstone(link);
+        scene.idle(45);
+        scene.world().modifyBlock(link, s -> s.setValue(RedstoneLinkBlock.POWERED, false), false);
+        scene.idle(35);
+        scene.overlay().showText(90).text("Give each direction its own frequency. Throttle sends a signal from 0 to 15 while you pilot.")
+                .pointAt(util.vector().topOf(fc)).placeNearTarget().colored(PonderPalette.GREEN);
+        scene.idle(100);
         scene.markAsFinished();
     }
 

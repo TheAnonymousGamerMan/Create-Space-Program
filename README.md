@@ -29,6 +29,13 @@ Veil 4.3.2, Create Simulated 1.3.3 and Create Offroad 1.3.3. Avoid duplicate cop
 bundled libraries. JEI 19.76.1.484 and its library MezzConfig 0.7.1 are optional.
 Development runs include both.
 
+**Sodium on NeoForge 1.21.1** — With Sable 2.0.6 and its bundled Veil 4.3.2, use
+[Sodium 0.8.13](https://modrinth.com/mod/sodium/version/uMOpc5uV). Sodium 0.8.15
+requires Veil 4.5.3 or newer. When Sodium is present, it handles terrain sections
+and weighted block models. CSP keeps its sky and weather hooks. Sodium's terrain
+shaders do not use CSP's vanilla terrain transform, so check the appearance of
+planet corners and terrain curvature before switching a world to Sodium.
+
 See [mod metadata](src/main/templates/META-INF/neoforge.mods.toml) for version ranges,
 [gradle.properties](gradle.properties) for pinned versions and [build.gradle](build.gradle)
 for how the libraries are loaded.
@@ -103,12 +110,15 @@ Sable docs: https://github.com/ryanhcode/sable/wiki/Dimension-Physics-Data
 ## Round Overworld (cube sphere)
 The Overworld is a **cube sphere**: six square faces inflated onto a ball.
 
-**Planet size is chosen per world**: on the Create World screen's *World* tab, the
+**New worlds start at 4,096 blocks around** (radius about 652 blocks).
+New dedicated servers use `level-type=spacemod:planet_4096` when no level type
+is specified. Existing saves and explicit server settings keep their sizes.
+On the Create World screen's *World* tab, the
 **Planet size** button (or *World Type*) offers
 `Planet: 4,096 around` (radius ~650), `8,192` (~1,300), `16,384` (~2,600, same as *Default*)
 and `32,768` (~5,200). The size is stored with the world (its terrain settings), read back
 when the world starts and sent to players. Other world types (Superflat, Amplified...) give a
-flat, vanilla Overworld. Sizes below use the default 16,384 (faces 4096 x 4096); for other
+flat, vanilla Overworld. The examples below use 16,384 (faces 4096 x 4096); for other
 sizes scale every number by size / 16,384. In the X/Z plane (north = -Z):
 
 ```
@@ -395,7 +405,21 @@ KSP-style orbits around a round planet, for Sable ships that carry a **Flight Co
 **Try it:** `/csp testship` (op) builds and assembles a small rocket in front of you
 (an iron Thruster, gimballed, under a 3 x 3 iron deck, Create seat, Flight Computer; the drag,
 auto burn, docking and hand-off tests build the same one). Sit in the seat:
-R / F throttle up / down, Z full, X cut, W / S pitch, A / D yaw, Q / E roll, O orbit map.
+R / F throttle up / down, Z full, X cut, W / S pitch, A / D yaw, Q / E roll, M orbit map.
+
+**Flight Computer setup** — Right-click the computer with an empty hand. Enter a ship name
+(up to 32 characters) and press Save to show it on the flight HUD and orbit map. Clear the
+name to restore the default label. Settings are stored on the computer. If a ship has several
+named computers, the first name in alphabetical order appears.
+
+To drive a Create Redstone Link from the pilot seat, select a slot beside a control and click
+an inventory item to copy its frequency without consuming it. Right-click a slot to clear it.
+Both slots empty disables the output. Save, then put a nearby Redstone Link in receiver mode
+with the same items in the same order. For example, assign iron ingot and redstone dust to
+Yaw left to power a receiver while holding A. Use distinct pairs for independent outputs.
+Pitch, yaw and roll each have two directions. Throttle mirrors the ship's throttle from 0 to 15,
+including auto burns while piloting. Signals stop on dismount or input timeout. The links
+work alongside normal steering. Hold W over the Flight Computer item for the Ponder walkthrough.
 `/csp orbit` prints the orbit of the ship you're on; `/csp orbit circular <altitude>`
 (op) puts it straight into a circular orbit, heading east.
 
@@ -439,14 +463,15 @@ the build limit (Y 320).
   set down on the ground where its path met sea level if that happened in the meantime.
 - **Parts**: the engine is the Thruster below (the one-block Rocket Engine was removed Dec 11;
   any left in a world disappear when it loads). `engineThrust` (server config) is one engine unit
-  at full throttle, in Sable force units (one block weighs about 11); an iron Thruster gives 2. The Flight Computer has built-in reaction
+  at full throttle, in Sable force units (one block weighs about 11). An iron Thruster gives 1.5
+  units, or 2,250 force at the surface and 225 in vacuum with default settings. The Flight Computer has built-in reaction
   wheels (rate control; no input = hold rotation). Place it normally for a level nose, or while
   sneaking for a rocket (nose up, top towards where you faced).
 - **Rocket Fuel** (Dec 11): Thrusters burn it from any Create Fluid Tank on the ship (any fluid tank
   block works; the fuel weighs nothing). Made in a Create Mixer (no heat): a coal or charcoal, a dried kelp and 250 mB of lava
   give 250 mB; it has a bucket. An iron Thruster gets `fuelImpulse` (1.125) impulse per mB, better
   bases more (Diamond x1/0.85, Brass x1/0.70, Netherite x1/0.55); at full surface thrust an iron
-  Thruster burns about 2,700 mB a second, ten times less in space (it burns by the push it gives). The
+  Thruster burns 2,000 mB a second by default and 200 mB a second in vacuum. The
   HUD shows a FUEL bar in the right column (under the orbit / maneuver lines) with the delta-v left
   and the mB in the tanks (fuel x impulse per mB / mass), and the maneuver panel warns when a node needs more delta-v than is left. An
   empty tank stops the engines and their flame (even with the throttle still up). `/csp ship build`
@@ -479,8 +504,8 @@ the build limit (Y 320).
   power needed; any side up. Recipe: a shaft, 2 iron sheets, a large cogwheel and an andesite casing
   (nothing from the Nether; a Flight Computer takes one). `/csp test wheels` rolls a plain test rocket and one with 2 wheels from rest and checks
   each turns at its expected rate.
-- **Thruster** (Dec 2): a Thruster Top on a Thruster Base is one engine, nozzle down, 2 engine
-  units (iron). **Gimbal (Dec 10):** whenever you steer (firing or not, as in KSP), the base's bell swings up to 6° (at 40°/s)
+- **Thruster** (Dec 2): a Thruster Top on a Thruster Base is one engine, nozzle down.
+  **Gimbal (Dec 10):** whenever you steer (firing or not, as in KSP), the base's bell swings up to its tier limit (at 40°/s)
   to help the turn the Flight Computer asks for (your steering, or a hold), and the push leans with
   it, so a thruster below the centre of mass steers the ship too (`content/Gimbal`: the lean goes
   along wanted-turn x lever, so its torque always helps; a single thruster can't help roll about
@@ -492,18 +517,18 @@ the build limit (Y 320).
 
   | Tier | Base | Push | Gimbal | In space | Fuel use |
   |---|---|---|---|---|---|
-  | 1 | Iron (`thruster_base`) | x1 (2 engine units) | ±4° | x1 | x1.00 |
+  | 1 | Iron (`thruster_base`) | x1 (1.5 engine units) | ±4° | x1 | x1.00 |
   | 2 | Diamond | x1.5 | ±6° | x1.25 | x0.85 |
   | 3 | Brass | x2 | ±8° | x1.5 | x0.70 |
   | 4 | Netherite | x3 | ±10° | x2 | x0.55 |
 
   "In space" multiplies `spaceThrustScale` (0.1) for that engine (`Flight.thrustScale(level, y,
-  spaceFactor)`, and each engine counts by its own strength in the ship's readouts); fuel use is
-  only shown until there is fuel. The tooltip lists them. Recipes: Flight Computer (Dec 11) = 2 redstone repeaters, a compass, 2 redstone, a Reaction Wheel and an iron sheet; Thruster Top = 4 iron sheets,
+  spaceFactor)`, and each engine counts by its own strength in the ship's readouts). Fuel use
+  compares the fuel needed for the same impulse. Recipes: Flight Computer (Dec 11) = 2 redstone repeaters, a compass, 2 redstone, a Reaction Wheel and an iron sheet; Thruster Top = 4 iron sheets,
   2 redstone, a blast furnace; Iron base = 4 iron sheets + an iron block; Diamond = 5 diamonds + an
   Iron base; Brass = 4 brass blocks + a precision mechanism + a Diamond base; Netherite = smithing a
   Brass base with a netherite upgrade template and a netherite ingot. `test thruster` checks each
-  tier beats the one before in everything and that the iron base still gives 2 engine units.
+  tier beats the one before in everything and that the iron base gives 1.5 engine units.
   The thrust axis the Flight Computer points includes the bell's steady lean (`Engine.push()`, the
   tilt averaged over about a second of firing), so the lean that keeps the push through the centre
   of mass doesn't leave the burn off sideways (Dec 11; holding the bell straight instead let the
@@ -822,8 +847,8 @@ thousands of metres); now 3.9 m/s^2. Burn-time estimates use it.
   Revert (Ctrl+Z) restores the node as it was when the map was opened.
 - Orange path = orbit after the burn (now drawn in its true 3D plane), with new Pe / Ap / e /
   inclination.
-- Burn time = delta-v / (engines x engineThrust / mass) at full throttle, start at T - half,
-  countdowns, and the delta-v left as the server counts it.
+- Estimated burn time is delta-v divided by full-throttle acceleration, accounting for engine
+  tier, altitude and ship mass. Start half that time before the node.
 - When the burn is done (under 0.1 m/s left, or overshot) the server removes the node and turns
   a MANEUVER hold off. While burning, the orange path uses only the delta-v left; an open map
   follows the server's node whenever you're not editing it.
@@ -928,7 +953,8 @@ Round worlds are pregenerated in the background (`planet/Pregen`).
   `test warp`).
 - **Course corrections** (Dec 10): after a plan to another planet, once you're out round the Sun
   the server plans a correction by itself and sets it as your node (if it's over 0.05 m/s), then
-  checks again halfway. Time warp stops before each. Re-planning from round the Sun works too now: on
+  checks again halfway. Time warp stops before each. Plans made in solar orbit also get both
+  checks, starting after the planned burn. A successful re-plan updates the destination. On
   these small worlds every trip between planets is a hyperbola round the Sun, which the planner used
   to refuse, and its look-ahead now covers long trips in from the outer planets (`TimeWarp.Cruise`,
   `TransferPlanner`; `test correction`).
@@ -953,7 +979,9 @@ Round worlds are pregenerated in the background (`planet/Pregen`).
   moved meanwhile); the ghost "X when you leave" marks only leaving home. Body names are written
   only where they don't pile up (24 px from their parent on screen, or the body in focus).
 - **Auto burn** (B, or the map button) flies a node; nodes far ahead stay put on the orbit while it is
-  re-measured (`orbit/NodeLock`). In its tail (under half a second of full thrust left, Dec 11) it
+  re-measured (`orbit/NodeLock`). In vacuum, aligned burns use the ship's available acceleration
+  and partial opening and closing ticks to center thrust on the node. When drag or steering
+  calls for a gentler finish (under half a second of full thrust left), it
   throttles by the part of what is left along the engine and keeps firing up to 25° off (6° before),
   chasing what is left down to 0.02 m/s, so the sideways remainder from the main burn is trimmed
   instead of stalling it. While plenty is left it aims past the sideways part (counted twice from

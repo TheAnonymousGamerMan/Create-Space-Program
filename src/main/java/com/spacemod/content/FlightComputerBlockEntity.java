@@ -9,6 +9,11 @@ import dev.ryanhcode.sable.api.physics.mass.MassData;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.server.level.ServerLevel;
+import dev.ryanhcode.sable.Sable;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Vector3d;
@@ -19,8 +24,71 @@ import org.joml.Vector3d;
  * zero. W/S pitch the nose down/up, A/D yaw left/right, Q/E roll left/right.
  */
 public class FlightComputerBlockEntity extends BlockEntity implements BlockEntitySubLevelActor {
+    private String shipName = "";
+    final ItemStack[] frequencies = new ItemStack[FlightLinks.COUNT * 2];
+    private FlightLinks links;
+
     public FlightComputerBlockEntity(BlockPos pos, BlockState state) {
         super(SpaceBlocks.FLIGHT_COMPUTER_BE.get(), pos, state);
+        java.util.Arrays.fill(frequencies, ItemStack.EMPTY);
+    }
+
+    public String shipName() { return shipName; }
+
+    void configure(String name, ItemStack[] pairs) {
+        disconnect();
+        shipName = name;
+        System.arraycopy(pairs, 0, frequencies, 0, frequencies.length);
+        links = FlightLinks.create(this, frequencies);
+        setChanged();
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        if (!shipName.isEmpty()) tag.putString("ShipName", shipName);
+        for (int i = 0; i < frequencies.length; i++)
+            if (!frequencies[i].isEmpty()) tag.put("FlightLink" + i, frequencies[i].save(registries));
+    }
+
+    @Override
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
+        disconnect();
+        shipName = FlightComputerMenu.cleanName(tag.getString("ShipName"));
+        for (int i = 0; i < frequencies.length; i++)
+            frequencies[i] = ItemStack.parseOptional(registries, tag.getCompound("FlightLink" + i));
+        links = FlightLinks.create(this, frequencies);
+    }
+
+    void tickLinks() {
+        if (links == null || !(level instanceof ServerLevel server)) return;
+        if (Sable.HELPER.getContaining(this) instanceof ServerSubLevel ship) {
+            Craft c = Flight.craft(ship);
+            if (c != null && c.pilot != null && server.getGameTime() - c.lastInputTick <= 10
+                    && server.getPlayerByUUID(c.pilot) instanceof net.minecraft.server.level.ServerPlayer pilot
+                    && Flight.isPiloting(pilot, ship)) {
+                links.drive(server, c);
+                return;
+            }
+        }
+        disconnect();
+    }
+
+    private void disconnect() {
+        if (links != null && level instanceof ServerLevel server) links.drive(server, null);
+    }
+
+    @Override
+    public void setRemoved() {
+        disconnect();
+        super.setRemoved();
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        disconnect();
+        super.onChunkUnloaded();
     }
 
     /** The craft's nose, top and right in the ship's own axes. */

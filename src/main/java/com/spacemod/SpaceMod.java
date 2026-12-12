@@ -25,6 +25,7 @@ public class SpaceMod {
         modEventBus.addListener(com.spacemod.planet.PlanetSizes::register);
         // Orbital flight: spacecraft parts, pilot/telemetry packets, server settings
         com.spacemod.content.SpaceBlocks.register(modEventBus);
+        com.spacemod.content.FlightComputerMenu.MENUS.register(modEventBus);
         modEventBus.addListener(com.spacemod.flight.FlightNet::register);
         modEventBus.addListener(com.spacemod.compat.ShipTrackingSync::register);
         modEventBus.addListener(com.spacemod.flight.OrbitList::register);

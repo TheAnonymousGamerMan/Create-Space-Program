@@ -476,7 +476,7 @@ public final class Flight {
 
             keepNodeInPlace(pf.mu, com.spacemod.orbit.Celestial.bodyOf(level.dimension()).name, c);
             guidance(pf.mu, FlightStep.frameBasisAt(pf, home, pos.x(), pos.z(), t), ship, c, t, thrusted);
-            autoBurn(ship, c, t);
+            autoBurn(ship, c, t, false);
             autoLog(ship, c, t);
 
             if (thrusted) c.quietTicks = 0; else c.quietTicks++;
@@ -545,7 +545,7 @@ public final class Flight {
     /** Writes a loaded ship's state into the persistent registry. */
     private static void record(SpacecraftRegistry registry, ServerLevel level, ServerSubLevel ship, Craft c, long now) {
         SpacecraftRegistry.Entry e = registry.getOrCreate(ship.getUniqueId());
-        String n = ship.getName();
+        String n = c.shipName.isEmpty() ? ship.getName() : c.shipName;
         e.name = n == null ? "" : n;
         e.dimension = level.dimension().location().toString();
         e.status = "loaded";
@@ -598,8 +598,11 @@ public final class Flight {
      */
     private static void guidance(double mu, D3[] m, ServerSubLevel ship, Craft c, double t, boolean thrusted) {
         int engines = 0, wheels = 0;
+        c.shipName = "";
         double ax = 0, ay = 0, az = 0, fuelW = 0, fuelUseW = 0;
         for (BlockEntitySubLevelActor a : ship.getPlot().getBlockEntityActors()) {
+            if (a instanceof FlightComputerBlockEntity fc && !fc.shipName().isEmpty()
+                    && (c.shipName.isEmpty() || fc.shipName().compareTo(c.shipName) < 0)) c.shipName = fc.shipName();
             // complete Thrusters (Dec 2), each by its share of thrust
             if (a instanceof com.spacemod.content.ReactionWheelBlockEntity) wheels++;
             if (a instanceof com.spacemod.content.Engine e && e.ready()) {
@@ -799,11 +802,11 @@ public final class Flight {
 
     /**
      * Fly the maneuver node: hold the maneuver direction, start half the burn before the node once
-     * turned to it, full throttle, easing off over the last half second of the burn, and give the
+     * turned to it, easing off for drag or steering corrections, and give the
      * last tick only what is left, so it ends within 0.02 m/s of the node's delta-v (guidance then
      * removes the node and stopAutoBurn cuts the engines). Throttle keys or another hold switch it off.
      */
-    static void autoBurn(ServerSubLevel ship, Craft c, double t) {
+    static void autoBurn(ServerSubLevel ship, Craft c, double t, boolean inSpace) {
         if (!c.autoBurn) { c.autoState = 0; return; }
         if (!c.nodeActive) { stopAutoBurn(c); return; }
         if (!(c.maxAccel > 0) || c.thrustLocal == null) {
@@ -814,7 +817,13 @@ public final class Flight {
         c.hold = Craft.Hold.MANEUVER;
         D3 remaining = c.nodeDv.sub(c.nodeApplied);
         double left = remaining.length(), a = c.maxAccel;
-        if (!c.autoBurning && !AutoBurnControl.due(c.nodeTime - t, left, a)) { c.throttle = 0; c.autoState = 1; return; }
+        boolean vacuum = inSpace && c.dragAccel == 0 && c.burnAssist == 0;
+        double cap = 1;
+        if (!c.autoBurning) {
+            if (vacuum) cap = AutoBurnControl.openingPulse(c.nodeTime - t, left, a);
+            else if (!AutoBurnControl.due(c.nodeTime - t, left, a)) cap = 0;
+            if (cap <= 0) { c.throttle = 0; c.autoState = 1; return; }
+        }
         double err = c.holdErrorDeg;
         // the tail (what is left under half a second at full thrust, Dec 11): the throttle goes by the part
         // of what is left along where the engine points, and it fires up to AUTO_TAIL_DEG off. Firing that
@@ -829,7 +838,8 @@ public final class Flight {
         if (!c.autoBurning) c.autoStartT = t;
         c.autoBurning = true;
         c.autoState = 3;
-        c.throttle = AutoBurnControl.throttle(remaining, c.headingInertial, a, c.burnAssist);
+        c.throttle = vacuum ? Math.min(cap, AutoBurnControl.vacuumThrottle(remaining, c.headingInertial, a))
+                : AutoBurnControl.throttle(remaining, c.headingInertial, a, c.burnAssist);
     }
 
     /**
@@ -1317,7 +1327,7 @@ public final class Flight {
             D3[] m = {ref.toLocal(new D3(1, 0, 0)), ref.toLocal(new D3(0, 1, 0)), ref.toLocal(new D3(0, 0, 1))};
             keepNodeInPlace(ref.mu, ref.name, c);
             guidance(ref.mu, m, ship, c, t, thrusted);
-            autoBurn(ship, c, t);
+            autoBurn(ship, c, t, true);
             autoLog(ship, c, t);
             if (thrusted) c.quietTicks = 0; else c.quietTicks++;
             c.thrustThisTick = false;

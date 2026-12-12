@@ -35,6 +35,7 @@ public final class Craft {
     public volatile double turnX, turnY, turnZ;
     public long lastInputTick = Long.MIN_VALUE;
     public UUID pilot;
+    public String shipName = "";
     /** Chunk of this ship's pilot ticket (PilotTickets), or Long.MIN_VALUE. */
     public long ticketChunk = Long.MIN_VALUE;
     /** Ticks left during which attitude changes are the pilot's (steering, then SAS braking). */

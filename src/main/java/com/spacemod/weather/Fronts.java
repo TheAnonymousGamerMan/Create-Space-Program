@@ -126,19 +126,53 @@ public final class Fronts {
      * {distance, how far along (0..1), local cold-side unit normal x, y, z}. Ends are rounded.
      */
     public static double[] distance(Front f, V3 x) {
+        return distance(new Geometry(f), x);
+    }
+
+    /** A front moves between steps, but its segments are identical for every cell in a step. */
+    private static final class Geometry {
+        final V3[] points, normals;
+        final double[] lengths;
+        final double total, coldSign;
+
+        Geometry(Front f) {
+            int n = f.count();
+            points = new V3[n];
+            normals = new V3[n - 1];
+            lengths = new double[n - 1];
+            coldSign = f.coldSign;
+            double sum = 0;
+            for (int i = 0; i < n; i++) points[i] = f.point(i);
+            for (int i = 0; i + 1 < n; i++) {
+                V3 a = points[i], b = points[i + 1];
+                lengths[i] = Math.acos(clamp(a.dot(b), -1, 1));
+                sum += lengths[i];
+                V3 normal = a.cross(b);
+                double len = normal.length();
+                if (len >= 1e-12) normals[i] = normal.scale(1 / len);
+            }
+            total = sum;
+        }
+
+        boolean near(V3 x, double cutoff) {
+            for (V3 point : points) if (point.dot(x) > cutoff) return true;
+            return false;
+        }
+    }
+
+    private static double[] distance(Geometry line, V3 x) {
         double best = Double.MAX_VALUE, sign = 1, along = 0;
         double nx = 0, ny = 0, nz = 0;
-        int n = f.count();
-        double total = 0;
-        double[] segLen = new double[n - 1];
-        for (int i = 0; i + 1 < n; i++) { segLen[i] = Math.acos(clamp(f.point(i).dot(f.point(i + 1)), -1, 1)); total += segLen[i]; }
+        double[] segLen = line.lengths;
+        double total = line.total;
         double run = 0;
-        for (int i = 0; i + 1 < n; i++) {
-            V3 a = f.point(i), b = f.point(i + 1);
-            V3 nrm = a.cross(b);
-            double nl = nrm.length();
-            if (nl < 1e-12) { run += segLen[i]; continue; }
-            nrm = nrm.scale(1 / nl);
+        for (int i = 0; i < segLen.length; i++) {
+            V3 a = line.points[i], b = line.points[i + 1], nrm = line.normals[i];
+            // Distance to the infinite great circle bounds the distance to its segment.
+            if (nrm == null || Math.abs(nrm.dot(x)) > best + 1e-10) {
+                run += segLen[i];
+                continue;
+            }
             double off = Math.asin(clamp(nrm.dot(x), -1, 1)); // signed, from the great circle
             // where along: project onto the plane of the segment
             V3 proj = x.add(nrm.scale(-nrm.dot(x))).normalize();
@@ -157,7 +191,7 @@ public final class Fronts {
             }
             run += segLen[i];
         }
-        double cs = f.coldSign;
+        double cs = line.coldSign;
         return new double[]{best * sign * cs, along, nx * cs, ny * cs, nz * cs};
     }
 
@@ -318,14 +352,13 @@ public final class Fronts {
         double str = f.strength();
         if (str <= 0.05) return;
         double w = WIDTH;
+        Geometry geometry = new Geometry(f);
         int n = g.cells;
         for (int k = 0; k < n; k++) {
             V3 x = new V3(g.cx[k], g.cy[k], g.cz[k]);
             // quick reject: far from every point
-            boolean near = false;
-            for (int i = 0; i < f.count() && !near; i++) near = f.point(i).dot(x) > Math.cos(0.5);
-            if (!near) continue;
-            double[] d = distance(f, x);
+            if (!geometry.near(x, Math.cos(0.5))) continue;
+            double[] d = distance(geometry, x);
             double s = d[0];
             if (Math.abs(s) > 5 * w) continue;
             double along = d[1];
@@ -370,14 +403,13 @@ public final class Fronts {
         Front line = new Front();
         line.pts = q.pts;
         line.coldSign = 1;
+        Geometry geometry = new Geometry(line);
         double w = 0.6 * WIDTH;
         V3 m = new V3(q.mx, q.my, q.mz);
         for (int k = 0; k < g.cells; k++) {
             V3 x = new V3(g.cx[k], g.cy[k], g.cz[k]);
-            boolean near = false;
-            for (int i = 0; i < line.count() && !near; i++) near = line.point(i).dot(x) > Math.cos(0.4);
-            if (!near) continue;
-            double[] d = distance(line, x);
+            if (!geometry.near(x, Math.cos(0.4))) continue;
+            double[] d = distance(geometry, x);
             double s = d[0];
             // which way is "ahead": the side the line runs toward
             V3 nrm = new V3(d[2], d[3], d[4]);

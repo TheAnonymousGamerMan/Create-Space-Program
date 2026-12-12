@@ -53,14 +53,15 @@ public final class GearTest {
         Optional<ICuriosItemHandler> inv = CuriosApi.getCuriosInventory(p);
         if (inv.isEmpty()) bad.add("no Curios inventory on the player (is Curios installed?)");
         else {
-            for (String slot : List.of("back", "body", "feet"))
-                if (!inv.get().getCurios().containsKey(slot)) bad.add("no Curios " + slot + " slot");
             curio(inv.get(), "body", SpaceGear.SPACE_SUIT.get(), () -> SpaceGear.wearingSuit(p), bad);
             curio(inv.get(), "back", SpaceGear.EVA_JETPACK.get(), () -> SpaceGear.wearingJetpack(p), bad);
             curio(inv.get(), "feet", GravityBoots.ITEM.get(), () -> GravityBoots.wearing(p), bad);
         }
         armour(p, EquipmentSlot.CHEST, SpaceGear.SPACE_SUIT.get(), () -> SpaceGear.wearingSuit(p), bad);
         armour(p, EquipmentSlot.FEET, GravityBoots.ITEM.get(), () -> GravityBoots.wearing(p), bad);
+
+        info.add("equipped after restore: suit=" + SpaceGear.wearingSuit(p)
+                + ", jetpack=" + SpaceGear.wearingJetpack(p) + ", boots=" + GravityBoots.wearing(p));
 
         // breathing
         var server = src.getServer();
@@ -99,12 +100,16 @@ public final class GearTest {
 
     private static void curio(ICuriosItemHandler inv, String slot, Item item, java.util.function.BooleanSupplier worn, List<String> bad) {
         Optional<ICurioStacksHandler> h = inv.getStacksHandler(slot);
-        if (h.isEmpty() || h.get().getSlots() < 1) return; // reported above
+        if (h.isEmpty() || h.get().getSlots() < 1) {
+            bad.add("no usable Curios " + slot + " slot");
+            return;
+        }
         var stacks = h.get().getStacks();
         ItemStack old = stacks.getStackInSlot(0).copy();
+        boolean elsewhere;
         try {
             stacks.setStackInSlot(0, ItemStack.EMPTY);
-            boolean elsewhere = worn.getAsBoolean(); // e.g. worn as armour already
+            elsewhere = worn.getAsBoolean(); // e.g. worn as armour already
             stacks.setStackInSlot(0, new ItemStack(item));
             if (!worn.getAsBoolean()) bad.add(item.getDescription().getString() + " not seen in the Curios " + slot + " slot");
             stacks.setStackInSlot(0, ItemStack.EMPTY);
@@ -112,6 +117,8 @@ public final class GearTest {
         } finally {
             stacks.setStackInSlot(0, old);
         }
+        if (worn.getAsBoolean() != (elsewhere || old.is(item)))
+            bad.add(item.getDescription().getString() + " detection incorrect after restoring the " + slot + " slot");
     }
 
     private static void armour(ServerPlayer p, EquipmentSlot slot, Item item, java.util.function.BooleanSupplier worn, List<String> bad) {

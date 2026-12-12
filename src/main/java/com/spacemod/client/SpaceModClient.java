@@ -1,6 +1,10 @@
 package com.spacemod.client;
 
 import com.spacemod.SpaceMod;
+import com.spacemod.planet.Atlas;
+import com.spacemod.planet.Chart;
+import com.spacemod.planet.CubeSphere;
+import com.spacemod.planet.GlobeFrame;
 import com.spacemod.planet.Planet;
 import com.spacemod.planet.Planets;
 import com.spacemod.planet.TruePosition;
@@ -13,6 +17,8 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.CustomizeGuiOverlayEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
@@ -73,6 +79,12 @@ public class SpaceModClient {
         com.spacemod.client.sky.LocalSkyRenderer.init();
         NeoForge.EVENT_BUS.addListener(com.spacemod.client.sky.SkyCommand::register);
         NeoForge.EVENT_BUS.addListener(SpaceModClient::onDebugText);
+        NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, e -> TruePosition.paused(Minecraft.getInstance().isPaused()));
+        NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, e -> {
+            TruePosition.clear();
+            mapLevel = null;
+            mapAxes = null;
+        });
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> {
             Minimap.onClientTick();
             com.spacemod.client.map.MapRecorder.onClientTick();
@@ -84,16 +96,51 @@ public class SpaceModClient {
         return Planets.round(player.level().dimension());
     }
 
-    /** Real lat/long from the server (client coordinates are the player's own flat layout). */
-    private static String latLon(Planet planet, LocalPlayer player) {
+    private static GlobeFrame.Axes mapAxes;
+    private static net.minecraft.client.multiplayer.ClientLevel mapLevel;
+    private static double mapX, mapZ;
+
+    /** Follow the rendered player between server updates, using the server's actual chunk layout. */
+    public static TruePosition mapPosition() {
+        Minecraft mc = Minecraft.getInstance();
         TruePosition t = TruePosition.fresh();
+        LocalPlayer player = mc.player;
+        if (player == null || mc.level == null || t == null) return null;
+        Planet planet = currentRoundPlanet(player);
+        if (planet == null) return null;
+        if (mapLevel != mc.level) {
+            mapLevel = mc.level;
+            mapAxes = null;
+        }
+        float pt = mc.getTimer().getGameTimeDeltaPartialTick(true);
+        double x = player.xo + (player.getX() - player.xo) * pt;
+        double z = player.zo + (player.getZ() - player.zo) * pt;
+        if (Math.hypot(x - t.clientX(), z - t.clientZ()) > 48) return t;
+        Atlas atlas = Atlas.of(planet.circumference());
+        Chart chart = t.chart(atlas);
+        if (chart == null) return t;
+        mapAxes = GlobeFrame.follow(mapAxes, GlobeFrame.at(chart, atlas.sphere(), x, z),
+                Math.hypot(x - mapX, z - mapZ));
+        mapX = x;
+        mapZ = z;
+        double lat = CubeSphere.latitude(mapAxes.up());
+        double len = Math.hypot(mapAxes.x().y(), mapAxes.z().y());
+        double scale = Math.abs(lat) < 89.9 && len > 1e-9 ? 1 / len : 0;
+        return new TruePosition(lat, CubeSphere.longitude(mapAxes.up()), chart.placePoint(x, z).face().name(),
+                t.home(), t.r(), t.tx(), t.tz(), t.cornerX(), t.cornerZ(), t.divider(),
+                (float) (mapAxes.x().y() * scale), (float) (mapAxes.z().y() * scale), x, z);
+    }
+
+    /** Real lat/long from the server's chart. */
+    private static String latLon(Planet planet, LocalPlayer player) {
+        TruePosition t = mapPosition();
         if (t != null) return Planet.formatLatLonDegrees(t.lat(), t.lon()) + " (" + t.face() + ")";
         return planet.formatLatLon(player.getX(), player.getZ());
     }
 
     /** Compass bearing of where the player faces, from true north (null if unknown, e.g. at a pole). */
     private static String trueHeading(LocalPlayer player) {
-        TruePosition t = TruePosition.fresh();
+        TruePosition t = mapPosition();
         if (t == null || (t.northX() == 0 && t.northZ() == 0)) return null;
         double yaw = Math.toRadians(player.getYRot());
         double fx = -Math.sin(yaw), fz = Math.cos(yaw);       // facing, client coordinates

@@ -138,7 +138,7 @@ public final class Frames {
             RigidMap m = chart.toClient().after(p.inverse()).after(toHome);
             double cx = m.x(rx, rz), cz = m.z(rx, rz);
             Chart.Placement pl = chart.placePoint(cx, cz);
-            if (pl.face() != target || pl.crossings() >= 3) continue;
+            if (pl.face() != target || !pl.resolved()) continue;
             double[] h = chart.toHome(pl, cx, cz);
             if (Math.abs(h[0] - hx) > 1e-3 || Math.abs(h[1] - rz) > 1e-3) continue;
             double d = Math.hypot(cx - nearX, cz - nearZ);

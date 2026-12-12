@@ -1,11 +1,10 @@
 package com.spacemod.space;
 
 import com.spacemod.SpaceMod;
-import com.spacemod.planet.Planets;
+import com.spacemod.seam.Seam;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -38,8 +37,6 @@ public final class ChunkBoost {
 
     private static final double FAST = 30.0; // m/s
     private static final Map<UUID, Integer> LEFT = new HashMap<>();
-    private static final Map<UUID, Vec3> LAST = new HashMap<>();
-    private static final Map<UUID, Double> SPEED = new HashMap<>();
     private static Field desired, maxBatches, pending;
     private static boolean failed;
 
@@ -50,23 +47,16 @@ public final class ChunkBoost {
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Pre event) {
         long now = event.getServer().getTickCount();
-        // speed over the last second, for players on a round planet
+        if (now % 100 == 0) dropLeftoverPlayerTickets(event.getServer());
         if (now % 20 == 0) {
             for (ServerPlayer p : event.getServer().getPlayerList().getPlayers()) {
-                Vec3 at = p.position();
-                Vec3 was = LAST.put(p.getUUID(), at);
-                boolean round = Planets.round(p.level().dimension()) != null;
-                double v = was == null || !round ? 0 : at.distanceTo(was);
-                if (v > 2000) v = 0; // a face seam or a teleport, not flight
-                SPEED.put(p.getUUID(), v);
-                if (v > FAST) boost(p, 40);
-            }
-        }
-        if (now % 100 == 0) dropLeftoverPlayerTickets(event.getServer());
-        if (now % 100 == 0) {
-            for (ServerPlayer p : event.getServer().getPlayerList().getPlayers()) {
-                double v = SPEED.getOrDefault(p.getUUID(), 0.0);
-                if (v > FAST) report(p, v);
+                var view = Seam.existingView(p);
+                if (view == null) continue;
+                double v = view.sampleTravel(p.getY());
+                if (v > FAST) {
+                    boost(p, 40);
+                    if (now % 100 == 0) report(p, v);
+                }
             }
         }
         if (LEFT.isEmpty() || failed) return;
@@ -203,7 +193,13 @@ public final class ChunkBoost {
             Object sender = p.connection.chunkSender;
             fields(sender);
             int waiting = ((java.util.Collection<?>) pending.get(sender)).size();
-            String detail = notReadyDetail(p, level);
+            var view = com.spacemod.seam.Seam.existingView(p);
+            String detail = (view == null ? "" : " | ahead tickets " + view.predictedChunks
+                    + " | waiting copies " + view.extraCopies.size() + " | repeat copies avoided " + view.copiesSkipped
+                    + " | swaps waiting " + view.swaps.size() + ", paired " + view.swaps.paired
+                    + ", expired " + view.swaps.expired + ", nearby clears " + view.swaps.approached + " | send us/chunk " + Math.round(view.microsPerChunk)
+                    + " | rotation hits " + com.spacemod.seam.ChunkRotation.cacheHits()
+                    + ", misses " + com.spacemod.seam.ChunkRotation.cacheMisses()) + notReadyDetail(p, level);
             ChunkPos at = p.chunkPosition();
             SpaceMod.LOGGER.info("[chunks] {} {} m/s over {} at chunk {} {}: {} chunks in view, {} not loaded on the server yet, {} loaded but not sent yet (sending {} a tick, {} batches in flight max){}",
                     p.getScoreboardName(), Math.round(v), level.dimension().location(), at.x, at.z, n[0], n[1], waiting,

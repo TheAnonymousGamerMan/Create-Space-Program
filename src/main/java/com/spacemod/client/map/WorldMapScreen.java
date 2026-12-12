@@ -155,7 +155,7 @@ public final class WorldMapScreen extends Screen {
     @javax.annotation.Nullable
     private double[] here() {
         if (!spaceMode) {
-            TruePosition t = TruePosition.fresh();
+            TruePosition t = com.spacemod.client.SpaceModClient.mapPosition();
             return t == null ? null : new double[]{t.lat(), t.lon()};
         }
         Minecraft mc = Minecraft.getInstance();
@@ -1916,7 +1916,7 @@ public final class WorldMapScreen extends Screen {
 
     /** White arrow at the player's real position, pointing where they face (true heading). */
     private void drawPlayer(GuiGraphics g) {
-        TruePosition t = spaceMode ? null : TruePosition.fresh();
+        TruePosition t = spaceMode ? null : com.spacemod.client.SpaceModClient.mapPosition();
         double[] at = here(); // in space: the point under you, no heading
         LocalPlayer player = Minecraft.getInstance().player;
         if (at == null || player == null) return;

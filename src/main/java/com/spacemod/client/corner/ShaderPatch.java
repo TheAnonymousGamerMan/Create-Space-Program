@@ -40,7 +40,7 @@ public final class ShaderPatch {
             // ---- spacemod: seamless cube corners (see CornerFan) ----
             uniform int SmOn;
             uniform vec2 SmApex;
-            uniform vec2 SmEye;
+            uniform vec3 SmAngles; // gap end, real eye angle, client eye angle
             uniform vec2 SmGap;
             uniform float SmA0;
             uniform float SmK;
@@ -59,8 +59,8 @@ public final class ShaderPatch {
                 float t = min(1.0, (m - SmA0) / (SM_BACK - SmA0));
                 return sign(a) * (m + SmK * (SM_BACK - SmA0) * (t * t * t - 0.5 * t * t * t * t));
             }
-            float sm_real(vec2 d) {
-                float t = sm_mod(atan(d.y, d.x) - (atan(SmGap.y, SmGap.x) + 0.78539816), SM_TAU);
+            float sm_real(float angle) {
+                float t = sm_mod(angle - SmAngles.x, SM_TAU);
                 // on the gap's edge lines rounding can land inside the gap's range: snap to its edges
                 if (t > SM_CONE) t = t > SM_CONE + 0.78539816 ? 0.0 : SM_CONE;
                 return t;
@@ -89,11 +89,11 @@ public final class ShaderPatch {
                 bool moved = false;
                 if (SmOn != 0) {
                     vec2 d = w.xz - SmApex;
-                    vec2 e = SmEye - SmApex;
                     if (dot(d, d) >= 1e-8) {
-                        float a = sm_real(d) - sm_real(e);
+                        float angle = atan(d.y, d.x);
+                        float a = sm_real(angle) - SmAngles.y;
                         if (a > SM_BACK) a -= SM_CONE; else if (a <= -SM_BACK) a += SM_CONE;
-                        float t = sm_mod(atan(e.y, e.x) + sm_g(a) - atan(d.y, d.x) + SM_PI, SM_TAU) - SM_PI;
+                        float t = sm_mod(SmAngles.z + sm_g(a) - angle + SM_PI, SM_TAU) - SM_PI;
                         if (abs(t) >= 2e-5) {
                             float c = cos(t), s = sin(t);
                             w.xz = SmApex + vec2(c * d.x - s * d.y, s * d.x + c * d.y);
@@ -218,6 +218,7 @@ public final class ShaderPatch {
     public static final String FRAGMENT_HEADER = """
 
             // ---- spacemod: terrain fades into the globe at the edge of render distance (Curvature) ----
+            uniform float SmSwapCutout;
             uniform vec2 SmFade;
             uniform vec3 SmDark; // darkening of real terrain high up at night (GlobeRenderer.TERRAIN_DARK); 0 = none
             in float sm_HDist;
@@ -257,6 +258,13 @@ public final class ShaderPatch {
         String tail = src.substring(open + 1);
         if (close > open && src.contains("fragColor")) {
             tail = src.substring(open + 1, close) + "    fragColor.rgb *= (vec3(1.0) - SmDark);\n" + src.substring(close);
+        }
+        // Keep the vanilla alpha test unless the other cutout program is
+        // standing in for this one. Leave resource-pack custom tests untouched.
+        if (name.contains("rendertype_cutout")) {
+            // Veil's GLSL writer loses the grouping of a ternary inside a comparison.
+            tail = tail.replace("color.a < 0.1)", "color.a < mix(0.1, 0.5, SmSwapCutout))")
+                       .replace("color.a < 0.5)", "color.a < mix(0.5, 0.1, SmSwapCutout))");
         }
         String out = src.substring(0, eol + 1) + FRAGMENT_HEADER + src.substring(eol + 1, open + 1) + FRAGMENT_BODY + tail;
         if (patched++ < 80) SpaceMod.LOGGER.info("[spacemod globe] patched fragment shader {} (edge fade)", name);

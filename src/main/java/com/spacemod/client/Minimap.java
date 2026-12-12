@@ -142,7 +142,7 @@ public final class Minimap {
                 p = chart.placeChunk(cx, cz);
                 placements.put(k, p);
             }
-            if (p.crossings() >= 3) return 0xFF000000;
+            if (!p.resolved()) return 0xFF000000;
             RigidMap m = p.clientToHome();
             int c = store.colour(atlas.toCanonicalBlockX(m.blockX(x, z)), m.blockZ(x, z));
             return c == 0 ? 0xFF000000 : c;
@@ -166,7 +166,7 @@ public final class Minimap {
         double px = player.xo + (player.getX() - player.xo) * pt;
         double pz = player.zo + (player.getZ() - player.zo) * pt;
         float yaw = player.getViewYRot(pt);
-        TruePosition t = TruePosition.fresh();
+        TruePosition t = SpaceModClient.mapPosition();
         boolean lost = t == null && Planets.round(level.dimension()) != null;
         if (lost != positionLost) {
             positionLost = lost;

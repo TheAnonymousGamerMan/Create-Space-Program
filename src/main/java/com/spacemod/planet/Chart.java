@@ -31,14 +31,21 @@ import com.spacemod.planet.CubeSphere.Face;
  */
 public final class Chart {
 
+    // At 32 chunks of view distance even a 128-block face can be crossed repeatedly.
+    private static final int MAX_CROSSINGS = 12;
+
     /** A client chunk's real chunk: face, client->home map and how many edges were crossed. */
     public record Placement(Face face, RigidMap clientToHome, int crossings) {
+        public boolean resolved() {
+            return crossings <= MAX_CROSSINGS;
+        }
+
         public RigidMap homeToClient() {
             return clientToHome.inverse();
         }
     }
 
-    /** Blocks the player must be inside a new face before it becomes home. */
+    /** Maximum distance inside a new face before it becomes home. */
     public static final double HOME_HYSTERESIS = 4.0;
     /** The divider direction is snapped to multiples of this (degrees). */
     public static final double DIVIDER_STEP = 7.5;
@@ -123,7 +130,7 @@ public final class Chart {
         double z = fromClient.z(clientX, clientZ);
         Face face = home;
         RigidMap acc = fromClient;
-        for (int step = 0; step < 3; step++) {
+        for (int step = 0; step <= MAX_CROSSINGS; step++) {
             Side sx = atlas.overshoot(face, Side.EAST, x, z) > 0 ? Side.EAST
                     : atlas.overshoot(face, Side.WEST, x, z) > 0 ? Side.WEST : null;
             Side sz = atlas.overshoot(face, Side.NORTH, x, z) > 0 ? Side.NORTH
@@ -134,6 +141,13 @@ public final class Chart {
                 boolean active = step == 0 && divider >= 0
                         && sx.dx == cornerX && sz.dz == cornerZ;
                 Side bySide = active ? dividerSide(x, z, sx, sz, fromClient) : null;
+                // Small planets can show both ends of the shared edge. Continue the
+                // same neighbour at its far end even though only one corner is active.
+                if (bySide == null && step == 0 && divider >= 0 && divider % (DIVIDER_STEPS / 4) == 0) {
+                    boolean alongZ = ((divider / (DIVIDER_STEPS / 4) + toClient.r) & 1) != 0;
+                    if (alongZ && sx.dx == cornerX) bySide = sx;
+                    if (!alongZ && sz.dz == cornerZ) bySide = sz;
+                }
                 if (bySide != null) {
                     cross = bySide;
                 } else {
@@ -150,7 +164,7 @@ public final class Chart {
             acc = e.map().after(acc);
             face = e.to();
         }
-        return new Placement(face, acc, 3);
+        return new Placement(face, acc, MAX_CROSSINGS + 1);
     }
 
     /**
@@ -241,7 +255,12 @@ public final class Chart {
             double px = fc.x(clientX, clientZ), pz = fc.z(clientX, clientZ);
             double outside = 0;
             for (Side sd : Side.values()) outside = Math.max(outside, atlas.overshoot(home, sd, px, pz));
-            if (here.crossings() >= 2 || outside >= HOME_HYSTERESIS) {
+            // Near a vertex, four blocks of overshoot can swing the divider by almost
+            // a quarter turn. Switch while the divider is still in the shared edge's bin.
+            double dx = Math.min(Math.abs(px - atlas.x0(home)), Math.abs(px - atlas.x0(home) - atlas.size()));
+            double dz = Math.min(Math.abs(pz - atlas.z0(home)), Math.abs(pz - atlas.z0(home) - atlas.size()));
+            double threshold = Math.min(HOME_HYSTERESIS, Math.max(dx, dz) * Math.tan(Math.toRadians(DIVIDER_STEP * 0.4)));
+            if (here.crossings() >= 2 || outside >= threshold) {
                 // keep the drawing identical: new home coordinates map to the same client spot
                 RigidMap oldHomeToNew = here.clientToHome().after(toClient);
                 toClient = toClient.after(oldHomeToNew.inverse());
@@ -271,7 +290,9 @@ public final class Chart {
             if (dist > 1e-6) {
                 double angle = Math.toDegrees(Math.atan2(kz, kx));
                 int nearest = Math.floorMod((int) Math.round(angle / DIVIDER_STEP), DIVIDER_STEPS);
-                if (divider < 0 || !sameCorner) {
+                // A stale divider on the other side of an edge redraws an entire strip at rebase.
+                boolean onEdge = nearest % (DIVIDER_STEPS / 4) == 0;
+                if (divider < 0 || !sameCorner || onEdge) {
                     divider = nearest;
                 } else {
                     double off = angle - divider * DIVIDER_STEP;

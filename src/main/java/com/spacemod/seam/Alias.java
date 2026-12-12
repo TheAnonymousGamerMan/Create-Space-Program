@@ -99,7 +99,7 @@ public final class Alias {
         int hx = (int) Math.floor(v.atlas.toHomeX(own.face(), bx + 0.5));
         int cx = toClient.blockX(hx, bz), cz = toClient.blockZ(hx, bz);
         Chart.Placement there = v.chart.placePoint(cx + 0.5, cz + 0.5);
-        if (there.crossings() >= 3) return resolve(v.atlas, bx, bz);
+        if (!there.resolved()) return resolve(v.atlas, bx, bz);
         RigidMap m = there.clientToHome();
         int rx = m.blockX(cx, cz), rz = m.blockZ(cx, cz);
         return new Hit(v.atlas.toCanonicalBlockX(rx), rz, m.r - own.clientToHome().r);

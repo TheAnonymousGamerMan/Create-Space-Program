@@ -225,6 +225,10 @@ public final class WeatherSim {
      * direction sun (as at the end of the step). Fills the work arrays it needs itself.
      */
     public static void step(CubeGrid g, Statics st, State s, double[] sun, double dt, Params prm) {
+        step(g, st, s, sun, dt, prm, null);
+    }
+
+    static void step(CubeGrid g, Statics st, State s, double[] sun, double dt, Params prm, Terrain terrain) {
         int n = g.cells;
         SplittableRandom rng = new SplittableRandom(s.seed);
         s.seed = rng.nextLong();
@@ -264,14 +268,24 @@ public final class WeatherSim {
 
         // 2. pressure: systems + heat lows
         double sinDec = sun[1];
+        // Pressure falls to zero at three radii. Reject distant cells before acos.
+        int count = s.systems.size();
+        double[] cutoff = new double[count], amplitude = new double[count];
+        for (int i = 0; i < count; i++) {
+            System3 x = s.systems.get(i);
+            cutoff[i] = Math.cos(Math.min(Math.PI, 3 * x.radius)) - 1e-12;
+            amplitude[i] = x.amp * x.strength();
+        }
         double[] clim = new double[n];
         for (int k = 0; k < n; k++) {
             clim[k] = climate(g, st, prm, k, sinDec);
             double pk = 0;
-            for (System3 x : s.systems) {
+            for (int i = 0; i < count; i++) {
+                System3 x = s.systems.get(i);
                 double d = g.cx[k] * x.x + g.cy[k] * x.y + g.cz[k] * x.z;
+                if (d < cutoff[i]) continue;
                 double a = Math.acos(Math.max(-1, Math.min(1, d))) / x.radius;
-                if (a < 3) pk += x.amp * x.strength() * Math.exp(-a * a);
+                if (a < 3) pk += amplitude[i] * Math.exp(-a * a);
             }
             s.p[k] = (float) pk;
         }
@@ -325,19 +339,29 @@ public final class WeatherSim {
         // temperature: semi-Lagrangian (each cell takes the temperature where its air was dt ago,
         // back along the wind on the great circle; stable at any step; the T div w correction to
         // the flux form was not, in strong convergence)
-        double[] tOld = t.clone();
-        // fog drifts with the wind the same way (advection fog banks move onto coasts)
+        // All four fields drift from the same point. Compute the nine weights once per cell.
+        int[] cells = new int[9];
+        double[] weights = new double[9];
         double[] fR = toD(s.fogR), fA = toD(s.fogA), fF = toD(s.fogF);
-        double[] fROld = fR.clone(), fAOld = fA.clone(), fFOld = fF.clone();
         for (int k = 0; k < n; k++) {
             double sp = Math.sqrt(wx[k] * wx[k] + wy[k] * wy[k] + wz[k] * wz[k]);
             if (sp < 1e-12) continue;
             double a = sp * dt, cs = Math.cos(a), sn = Math.sin(a);
             var from = new com.spacemod.planet.CubeSphere.V3(g.cx[k] * cs - wx[k] / sp * sn, g.cy[k] * cs - wy[k] / sp * sn, g.cz[k] * cs - wz[k] / sp * sn);
-            t[k] = g.sample(tOld, from);
-            fR[k] = g.sample(fROld, from);
-            fA[k] = g.sample(fAOld, from);
-            fF[k] = g.sample(fFOld, from);
+            int samples = g.weights(from, cells, weights);
+            double temp = 0, radiation = 0, advection = 0, frontal = 0;
+            for (int j = 0; j < samples; j++) {
+                int cell = cells[j];
+                double weight = weights[j];
+                temp += weight * s.t[cell];
+                radiation += weight * s.fogR[cell];
+                advection += weight * s.fogA[cell];
+                frontal += weight * s.fogF[cell];
+            }
+            t[k] = temp;
+            fR[k] = radiation;
+            fA[k] = advection;
+            fF[k] = frontal;
         }
         for (int k = 0; k < n; k++) { s.fogR[k] = (float) fR[k]; s.fogA[k] = (float) fA[k]; s.fogF[k] = (float) fF[k]; }
         g.advect(q, wx, wy, wz, dt);
@@ -364,21 +388,9 @@ public final class WeatherSim {
         }
 
         // 5. heating, moisture, cloud, rain
-        double[] egx = new double[n], egy = new double[n], egz = new double[n];
-        g.gradient(toD(elev), egx, egy, egz);
-        // where fog favours: hollows (lower than the cells round them) and coasts (sea, or land next to it)
-        double[] valley = new double[n], coast = new double[n];
-        for (int k = 0; k < n; k++) {
-            double sum = 0; int cnt = 0; boolean wet = sea[k] > 0.5;
-            for (int t9 = 0; t9 < 9; t9++) {
-                int m = g.near[k * 9 + t9];
-                if (m < 0 || m == k) continue;
-                sum += Math.max(0, elev[m]); cnt++;
-                if (sea[m] > 0.5) wet = true;
-            }
-            valley[k] = cnt == 0 ? 0 : smooth((sum / cnt - Math.max(0, elev[k])) / 12.0);
-            coast[k] = wet ? 1 : 0;
-        }
+        if (terrain == null) terrain = terrain(g, st);
+        double[] egx = terrain.egx, egy = terrain.egy, egz = terrain.egz;
+        double[] coast = terrain.coast, valley = terrain.valley;
         double[] fog3 = new double[3];
         for (int k = 0; k < n; k++) {
             double px = g.cx[k], py = g.cy[k], pz = g.cz[k];
@@ -477,6 +489,30 @@ public final class WeatherSim {
         }
         store(s, t, q, c);
         s.time += dt;
+    }
+
+    /** Topography stays fixed throughout a forecast. */
+    record Terrain(double[] egx, double[] egy, double[] egz, double[] valley, double[] coast) {}
+
+    static Terrain terrain(CubeGrid g, Statics st) {
+        int n = g.cells;
+        float[] elev = st.elevation(), sea = st.sea();
+        double[] egx = new double[n], egy = new double[n], egz = new double[n];
+        g.gradient(toD(elev), egx, egy, egz);
+        // where fog favours: hollows (lower than the cells round them) and coasts (sea, or land next to it)
+        double[] valley = new double[n], coast = new double[n];
+        for (int k = 0; k < n; k++) {
+            double sum = 0; int cnt = 0; boolean wet = sea[k] > 0.5;
+            for (int t9 = 0; t9 < 9; t9++) {
+                int m = g.near[k * 9 + t9];
+                if (m < 0 || m == k) continue;
+                sum += Math.max(0, elev[m]); cnt++;
+                if (sea[m] > 0.5) wet = true;
+            }
+            valley[k] = cnt == 0 ? 0 : smooth((sum / cnt - Math.max(0, elev[k])) / 12.0);
+            coast[k] = wet ? 1 : 0;
+        }
+        return new Terrain(egx, egy, egz, valley, coast);
     }
 
     private static void store(State s, double[] t, double[] q, double[] c) {

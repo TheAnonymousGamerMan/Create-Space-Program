@@ -63,17 +63,29 @@ public record TruePosition(double lat, double lon, String face, String home, int
 
     /** Latest value received on the client (and when). */
     public static volatile TruePosition latest;
-    public static volatile long receivedAt;
+    private static volatile long receivedAt;
+    private static final PositionClock clock = new PositionClock();
+
+    /** Called by the client even while its integrated server is paused. */
+    public static void paused(boolean paused) {
+        clock.paused(paused, System.nanoTime());
+    }
+
+    public static void clear() {
+        latest = null;
+        receivedAt = 0;
+        clock.paused(false, System.nanoTime());
+    }
 
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
     }
 
-    /** The latest value if it is less than 2 seconds old, else null. */
+    /** Latest packet within two seconds of unpaused play, or null. */
     public static TruePosition fresh() {
         TruePosition t = latest;
-        return t != null && System.currentTimeMillis() - receivedAt < 2000 ? t : null;
+        return t != null && clock.fresh(receivedAt, System.nanoTime()) ? t : null;
     }
 
     /** The player's view as a chart (resolves client chunks like the server does), or null. */
@@ -94,12 +106,12 @@ public record TruePosition(double lat, double lon, String face, String home, int
 
     public static void register(RegisterPayloadHandlersEvent event) {
         event.registrar("3").optional().playToClient(TYPE, CODEC, (payload, context) -> {
-            long nowMs = System.currentTimeMillis();
-            if (receivedAt != 0 && nowMs - receivedAt > 1000) {
-                SpaceMod.LOGGER.info("[seat] client: map position arrived {} ms after the previous one (sent every 250 ms)", nowMs - receivedAt);
-            }
+            long timestamp = clock.activeTime(System.nanoTime());
+            long elapsedMs = (timestamp - receivedAt) / 1_000_000;
+            if (latest != null && elapsedMs > 1000)
+                SpaceMod.LOGGER.info("[seat] client: map position arrived {} ms after the previous one (sent every 5 ticks)", elapsedMs);
+            receivedAt = timestamp;
             latest = payload;
-            receivedAt = nowMs;
         });
     }
 
@@ -162,13 +174,10 @@ public record TruePosition(double lat, double lon, String face, String home, int
             cx = key.cornerX();
             cz = key.cornerZ();
             divider = key.divider();
-            // true north in client coordinates: the direction latitude grows fastest, sampled
-            // through the player's own view (so it is right across seams and turned edges)
-            double px = v.clientX, pz = v.clientZ;
-            pcx = px;
-            pcz = pz;
-            double gx = latitude(s, chart, px + 1, pz) - latitude(s, chart, px - 1, pz);
-            double gz = latitude(s, chart, px, pz + 1) - latitude(s, chart, px, pz - 1);
+            pcx = v.clientX;
+            pcz = v.clientZ;
+            GlobeFrame.Axes axes = GlobeFrame.at(chart, s, pcx, pcz);
+            double gx = axes.x().y(), gz = axes.z().y();
             double len = Math.hypot(gx, gz);
             if (len > 1e-9 && Math.abs(lat) < 89.9) {
                 nx = (float) (gx / len);
@@ -179,8 +188,4 @@ public record TruePosition(double lat, double lon, String face, String home, int
                 home, r, tx, tz, cx, cz, divider, nx, nz, pcx, pcz));
     }
 
-    private static double latitude(CubeSphere s, Chart chart, double clientX, double clientZ) {
-        double[] c = chart.toCanonical(clientX, clientZ);
-        return s.latitude(c[0], c[1]);
-    }
 }

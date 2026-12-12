@@ -14,6 +14,10 @@ public final class TickWatch {
     private TickWatch() {}
 
     private static long tickStart;
+    public static double elapsedMs() {
+        return tickStart == 0 ? 0 : (System.nanoTime() - tickStart) / 1e6;
+    }
+
     private static int ticks, slow;
     private static double worstMs, sumMs;
     public static int viewRebuilds, chunksForgotten, chunksResent, chunksNew, biggestRebuild;

@@ -39,7 +39,6 @@ import java.util.Set;
  * positions in other mods' packets are converted generically ({@link ModPackets}).
  */
 public final class PacketFolding {
-    private static int RESET_TRACES;
 
     private PacketFolding() {}
 
@@ -172,12 +171,22 @@ public final class PacketFolding {
             if (v.current == null) return p;
             List<Packet<?>> out = new ArrayList<>();
             LevelChunk src = null;
+            boolean extraOnly = v.sendingCopies.remove(ChunkPos.asLong(chunk.getX(), chunk.getZ()));
             for (Cell c : v.current.cellsFor(chunk.getX(), chunk.getZ())) {
+                if (extraOnly && !v.extraCopies.contains(c.clientChunk())) {
+                    v.copiesSkipped++;
+                    continue;
+                }
                 if (turns(c) != 0 && src == null) {
                     src = v.level.getChunkSource().getChunkNow(chunk.getX(), chunk.getZ());
                     if (src == null) continue;
                 }
-                out.add(relativeBlockData(v, c, chunk, ChunkRotation.chunk(chunk, src, turns(c), c.clientChunkX(), c.clientChunkZ())));
+                var replacement = relativeBlockData(v, c, chunk, ChunkRotation.chunk(chunk, src, turns(c), c.clientChunkX(), c.clientChunkZ()));
+                // The bundle is handled as one client task, including the light reset.
+                if (v.swaps.replace(c.clientChunk()))
+                    out.add(new ClientboundForgetLevelChunkPacket(new ChunkPos(c.clientChunk())));
+                out.add(replacement);
+                v.extraCopies.remove(c.clientChunk());
             }
             return many(out);
         }
@@ -192,6 +201,7 @@ public final class PacketFolding {
             if (!Seam.foldableZ(light.getZ() * 16.0) || v.current == null) return p;
             List<Packet<?>> out = new ArrayList<>();
             for (Cell c : v.current.cellsFor(light.getX(), light.getZ())) {
+                if (v.swaps.waiting(c.clientChunk())) continue;
                 out.add(PacketCopy.copyWith(light, "x", c.clientChunkX(), "z", c.clientChunkZ(),
                         "lightData", ChunkRotation.light(light.getLightData(), turns(c))));
             }
@@ -203,6 +213,7 @@ public final class PacketFolding {
             if (!Seam.foldableZ(u.getPos().getZ())) return p;
             List<Packet<?>> out = new ArrayList<>();
             for (Cell c : v.cellsForBlock(u.getPos().getX(), u.getPos().getZ())) {
+                if (v.swaps.waiting(c.clientChunk())) continue;
                 out.add(new ClientboundBlockUpdatePacket(clientBlock(v, c, u.getPos()),
                         u.getBlockState().rotate(ChunkRotation.rotation(turns(c)))));
             }
@@ -215,6 +226,7 @@ public final class PacketFolding {
             BlockState[] states = (BlockState[]) PacketCopy.get(p, "states");
             List<Packet<?>> out = new ArrayList<>();
             for (Cell c : v.current.cellsFor(sp.x(), sp.z())) {
+                if (v.swaps.waiting(c.clientChunk())) continue;
                 int q = turns(c);
                 out.add(PacketCopy.copyWith(p,
                         "sectionPos", SectionPos.of(c.clientChunkX(), sp.y(), c.clientChunkZ()),
@@ -227,6 +239,7 @@ public final class PacketFolding {
             if (!Seam.foldableZ(be.getPos().getZ())) return p;
             List<Packet<?>> out = new ArrayList<>();
             for (Cell c : v.cellsForBlock(be.getPos().getX(), be.getPos().getZ())) {
+                if (v.swaps.waiting(c.clientChunk())) continue;
                 BlockPos cpos = clientBlock(v, c, be.getPos());
                 net.minecraft.nbt.CompoundTag tag = be.getTag();
                 net.minecraft.nbt.CompoundTag rel = RelativeNbt.has(tag)
@@ -239,6 +252,7 @@ public final class PacketFolding {
             if (!Seam.foldableZ(d.getPos().getZ())) return p;
             List<Packet<?>> out = new ArrayList<>();
             for (Cell c : v.cellsForBlock(d.getPos().getX(), d.getPos().getZ())) {
+                if (v.swaps.waiting(c.clientChunk())) continue;
                 out.add(new ClientboundBlockDestructionPacket(d.getId(), clientBlock(v, c, d.getPos()), d.getProgress()));
             }
             return many(out);
@@ -247,6 +261,7 @@ public final class PacketFolding {
             if (!Seam.foldableZ(ev.getPos().getZ())) return p;
             List<Packet<?>> out = new ArrayList<>();
             for (Cell c : v.cellsForBlock(ev.getPos().getX(), ev.getPos().getZ())) {
+                if (v.swaps.waiting(c.clientChunk())) continue;
                 int b1 = ev.getB1();
                 if (ev.getBlock() instanceof PistonBaseBlock) {
                     b1 = ChunkRotation.rotate(Direction.from3DDataValue(b1), turns(c)).get3DDataValue();
@@ -488,6 +503,7 @@ public final class PacketFolding {
             double dx = relX ? pos.getX() : 0, dz = relZ ? pos.getZ() : 0;
             double cdx = m.dx(dx, dz), cdz = m.dz(dx, dz);
             if (relX && relZ) {
+                if (Math.hypot(cdx, cdz) > 16) v.resetMotion();
                 v.clientX += cdx;
                 v.clientZ += cdz;
                 float yaw = rel.contains(RelativeMovement.Y_ROT) ? pos.getYRot() : pos.getYRot() + 90.0F * turns(c);
@@ -496,20 +512,49 @@ public final class PacketFolding {
             return pos; // mixed relative/absolute horizontal teleports: leave alone
         }
         if (!Seam.foldableZ(pos.getZ())) return pos;
+        // On dimension entry the new view may already be at the destination
+        // before vanilla has installed its first tracking view. Nothing was lost.
+        if (v.current == null && v.lastTurns == 0 && v.clientX == pos.getX() && v.clientZ == pos.getZ()) {
+            v.resetMotion();
+            player.server.execute(() -> Seam.refreshChunks(player));
+            return pos;
+        }
         Cell c = v.primaryCell(pos.getX(), pos.getZ());
+        if (c == null && v.current != null) {
+            var target = com.spacemod.planet.ChartMotion.overlap(v.chart, v.clientX, v.clientZ,
+                    pos.getX(), pos.getZ(), v.current.viewDistance());
+            if (target != null) {
+                v.clientX = v.vehicleClientX = target.x();
+                v.clientZ = v.vehicleClientZ = target.z();
+                v.resetMotion();
+                v.chart.update(target.x(), target.z());
+                v.lastTurns = v.chart.toClient().inverse().r;
+                float yaw = rel.contains(RelativeMovement.Y_ROT) ? pos.getYRot()
+                        : pos.getYRot() + 90.0F * v.chart.toClient().r;
+                player.server.execute(() -> Seam.refreshChunks(player));
+                return PacketCopy.copyWith(pos, "x", target.x(), "z", target.z(), "yRot", yaw);
+            }
+        }
         if (c == null) {
             // A long teleport (command, respawn point...): start a fresh layout around the destination.
-            if (player.tickCount > 20) com.spacemod.SpaceMod.LOGGER.warn("[spacemod seam] position {} {} sent to {} is not in their view (client at {} {}, view {}): starting the view over (all chunks re-sent)",
-                    String.format("%.2f", pos.getX()), String.format("%.2f", pos.getZ()), player.getGameProfile().getName(),
-                    String.format("%.2f", v.clientX), String.format("%.2f", v.clientZ), v.chart.key());
-            if (player.tickCount > 20 && RESET_TRACES++ < 3) {
-                com.spacemod.SpaceMod.LOGGER.warn("[spacemod seam] (where the position packet came from)", new Throwable());
+            // Separate destinations cannot share a chart. Keep unexpected local
+            // misses visible, but a command to another corner is normal travel.
+            if (v.current != null && player.tickCount > 20) {
+                double distance = Math.hypot(pos.getX() - v.clientX, pos.getZ() - v.clientZ);
+                if (distance <= 16 * v.current.viewDistance()) {
+                    com.spacemod.SpaceMod.LOGGER.warn("[spacemod seam] local position {} {} outside view {} for {}",
+                            pos.getX(), pos.getZ(), v.chart.key(), player.getGameProfile().getName());
+                } else {
+                    com.spacemod.SpaceMod.LOGGER.debug("[spacemod seam] rebuilding distant view for {} at {} {}",
+                            player.getGameProfile().getName(), pos.getX(), pos.getZ());
+                }
             }
             v.reset(pos.getX(), pos.getZ());
             player.server.execute(() -> Seam.refreshChunks(player));
             return pos;
         }
         double x = c.clientX(v.atlas, pos.getX(), pos.getZ()), z = c.clientZ(v.atlas, pos.getX(), pos.getZ());
+        if (Math.hypot(x - v.clientX, z - v.clientZ) > 16) v.resetMotion();
         v.clientX = x;
         v.clientZ = z;
         v.lastTurns = c.clientToHome().r;

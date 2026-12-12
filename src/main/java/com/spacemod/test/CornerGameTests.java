@@ -258,6 +258,7 @@ public final class CornerGameTests {
                 List<double[]> pts = path(path, cx, cz, kx, kz);
                 V3 prev = s.point(p.getX(), p.getZ());
                 double[] prevC = pts.get(0);
+                r.check(v.sampleTravel(Y) == 0, tag + ": initial position counted as flight");
                 for (double[] c : pts) {
                     // walk with the camera facing the direction of travel
                     double mdx = c[0] - prevC[0], mdz = c[1] - prevC[1];
@@ -269,6 +270,8 @@ public final class CornerGameTests {
                     // vanilla needs a small step from the (possibly silently moved) server position
                     double step = Math.hypot(nx - p.getX(), nz - p.getZ());
                     double moved = Math.hypot(mdx, mdz);
+                    double travel = v.sampleTravel(Y);
+                    r.check(Math.abs(travel - moved) < 1e-6, tag + ": chart travel " + travel + " vs " + moved);
                     r.check(step <= moved + 1e-6, tag + ": step after transfer " + step + " > client step " + moved);
                     p.moveTo(nx, Y, nz, pkt.getYRot(0), 0); // what vanilla does with the packet
                     r.check(s.faceAt(nx, nz) != null, tag + ": server position off every face " + nx + "," + nz);
@@ -372,6 +375,69 @@ public final class CornerGameTests {
             int most = copies.values().stream().mapToInt(Integer::intValue).max().orElse(0);
             r.check(dup <= 5 * 5, fc.face() + ": " + dup + " real chunks shown twice, more than one quadrant");
             r.check(most <= 2, fc.face() + ": a real chunk is shown " + most + " times");
+            // Use the flight test's render distance. A new copy of terrain at a
+            // corner must not resend or invalidate the copy already on screen.
+            v.current = v.build(12);
+            for (var group : v.current.byCanonical().values()) {
+                if (group.size() < 2) continue;
+                var cell = group.get(1);
+                LevelChunk real = level.getChunk(cell.canonicalX(), cell.canonicalZ());
+                var packet = new ClientboundLevelChunkWithLightPacket(real, level.getLightEngine(), null, null);
+                v.extraCopies.add(cell.clientChunk());
+                v.sendingCopies.add(cell.canonicalChunk());
+                int priority = v.priority(cell.canonicalChunk(), true, 100);
+                r.check(priority == com.spacemod.seam.ChunkBudget.deliveryOrder(
+                        cell.clientChunkX() - net.minecraft.world.level.ChunkPos.getX(v.clientChunk()),
+                        cell.clientChunkZ() - net.minecraft.world.level.ChunkPos.getZ(v.clientChunk()), 12, 2),
+                        "wrong client copy prioritized");
+                Packet<?> copy = PacketFolding.toClient(p, packet);
+                r.check(copy instanceof ClientboundLevelChunkWithLightPacket c
+                        && c.getX() == cell.clientChunkX() && c.getZ() == cell.clientChunkZ(),
+                        "copy-only send did not target exactly the new cell");
+                r.check(v.extraCopies.isEmpty() && v.sendingCopies.isEmpty(), "copy left queued");
+                List<Packet<?>> full = new ArrayList<>();
+                unbundle(PacketFolding.toClient(p, packet), full::add);
+                r.check(full.size() == group.size(), "ordinary full update lost a copy");
+
+                // Change the requested copy twice before the next batch. Incremental
+                // packets must reach the other copy but never touch the old terrain.
+                long slot = cell.clientChunk();
+                v.swaps.defer(slot, 100);
+                v.swaps.defer(slot, 101);
+                v.extraCopies.add(slot);
+                v.sendingCopies.add(cell.canonicalChunk());
+                List<Packet<?>> updates = new ArrayList<>();
+                unbundle(PacketFolding.toClient(p, new ClientboundBlockUpdatePacket(
+                        real.getPos().getMiddleBlockPosition(Y), Blocks.STONE.defaultBlockState())), updates::add);
+                r.check(updates.size() == group.size() - 1, "update reached a stale slot or skipped a live copy");
+                List<Packet<?>> pair = new ArrayList<>();
+                Packet<?> swapped = PacketFolding.toClient(p, packet);
+                unbundle(swapped, pair::add);
+                r.check(swapped instanceof ClientboundBundlePacket && pair.size() == 2
+                        && pair.get(0) instanceof net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket forget
+                        && forget.pos().toLong() == slot
+                        && pair.get(1) instanceof ClientboundLevelChunkWithLightPacket next
+                        && next.getX() == cell.clientChunkX() && next.getZ() == cell.clientChunkZ(),
+                        "replacement was not paired with its own forget");
+                r.check(v.swaps.size() == 0 && v.extraCopies.isEmpty(), "completed swap left queued");
+
+                long far = net.minecraft.world.level.ChunkPos.asLong(-6, 1);
+                List<Long> dropped = new ArrayList<>();
+                v.swaps.defer(far, 100);
+                v.swaps.defer(far, 103);
+                r.check(v.swaps.deadline(far, 101) == 2 && v.swaps.deadline(far, 102) == 1
+                        && v.swaps.deadline(far, 103) == 0, "replacement priority timing");
+                v.swaps.flush(103, 0, dropped::add);
+                r.check(dropped.isEmpty(), "premature drop");
+                v.swaps.flush(104, 0, dropped::add);
+                r.check(dropped.equals(List.of(far)), "a reversal extended a stale slot");
+                r.check(v.swaps.deadline(far, 104) == 3, "expired slot kept its priority");
+                v.swaps.defer(far, 105);
+                v.swaps.flush(106, net.minecraft.world.level.ChunkPos.asLong(-3, 0), dropped::add);
+                r.check(dropped.size() == 2 && !v.swaps.waiting(far)
+                        && v.swaps.expired == 1 && v.swaps.approached == 1, "nearby terrain retained a stale copy");
+                break;
+            }
             Seam.forget(p);
         }
         r.finish(helper);
@@ -407,6 +473,12 @@ public final class CornerGameTests {
         var biomes = level.registryAccess().registryOrThrow(Registries.BIOME);
         for (int q = 1; q <= 3; q++) {
             ClientboundLevelChunkWithLightPacket turned = ChunkRotation.chunk(orig, chunk, q, 0, 0);
+            long hits = ChunkRotation.cacheHits();
+            var again = ChunkRotation.chunk(new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null),
+                    chunk, q, 3, -5);
+            r.check(ChunkRotation.cacheHits() == hits + 1 && again.getX() == 3 && again.getZ() == -5
+                    && again.getChunkData().getReadBuffer().equals(turned.getChunkData().getReadBuffer()),
+                    "cached terrain differed from the first send");
             FriendlyByteBuf buf = turned.getChunkData().getReadBuffer();
             LevelChunkSection[] sections = new LevelChunkSection[chunk.getSections().length];
             for (int i = 0; i < sections.length; i++) {
@@ -435,6 +507,37 @@ public final class CornerGameTests {
             }
             r.check(wrong == 0, "turn " + q + ": " + wrong + " blocks in the wrong place or state");
         }
+        BlockPos changed = new BlockPos(bx + 4, Y, bz + 6);
+        BlockState previous = level.getBlockState(changed);
+        level.setBlock(changed, previous.is(Blocks.GOLD_BLOCK) ? Blocks.STONE.defaultBlockState() : Blocks.GOLD_BLOCK.defaultBlockState(), 3);
+        long misses = ChunkRotation.cacheMisses();
+        var edited = ChunkRotation.chunk(new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null),
+                chunk, 1, 0, 0);
+        FriendlyByteBuf data = edited.getChunkData().getReadBuffer();
+        LevelChunkSection section = new LevelChunkSection(biomes);
+        for (int i = 0; i <= chunk.getSectionIndex(Y); i++) section.read(data);
+        r.check(ChunkRotation.cacheMisses() == misses + 1 && section.getBlockState(9, Y & 15, 4) == level.getBlockState(changed),
+                "block edit did not invalidate rotated terrain");
+        level.setBlock(changed, previous, 3);
+
+        // Isolate a biome boundary in uniform air without editing the test world.
+        LevelChunk air = new LevelChunk(level, chunk.getPos());
+        var plains = biomes.getHolderOrThrow(net.minecraft.world.level.biome.Biomes.PLAINS);
+        var desert = biomes.getHolderOrThrow(net.minecraft.world.level.biome.Biomes.DESERT);
+        var palette = air.getSections()[0].getBiomes().recreate();
+        for (int y = 0; y < 4; y++) for (int z = 0; z < 4; z++) for (int x = 0; x < 4; x++)
+            palette.getAndSetUnchecked(x, y, z, x == 1 && z == 3 ? desert : plains);
+        air.getSections()[0] = new LevelChunkSection(air.getSections()[0].getStates(), palette);
+        var airPacket = new ClientboundLevelChunkWithLightPacket(air, level.getLightEngine(), null, null);
+        for (int q = 1; q <= 3; q++) {
+            var output = ChunkRotation.chunk(airPacket, air, q, 0, 0);
+            var decoded = new LevelChunkSection(biomes);
+            decoded.read(output.getChunkData().getReadBuffer());
+            int x = q == 1 ? 0 : q == 2 ? 2 : 3;
+            int z = q == 1 ? 1 : q == 2 ? 0 : 2;
+            r.check(decoded.hasOnlyAir() && decoded.getNoiseBiome(x, 2, z).equals(desert)
+                    && decoded.getNoiseBiome(1, 2, 3).equals(plains), "air biome rotation " + q);
+        }
         r.finish(helper);
     }
 
@@ -443,8 +546,38 @@ public final class CornerGameTests {
     // ==================================================================================
     @GameTest(template = "empty", timeoutTicks = 400)
     public static void entitiesCrossEdgesAndCorners(GameTestHelper helper) {
+        // This test manually advances a single crossing tick. Bring the remote
+        // destinations up to entity-ticking status first, as the crossing ticket
+        // normally does asynchronously over several world ticks.
+        var level = helper.getLevel();
+        var a = atlas();
+        var destinations = new java.util.HashSet<net.minecraft.world.level.ChunkPos>();
+        for (FaceCorner fc : faceCorners(a)) {
+            for (int[] offsets : new int[][]{{0, 6}, {6, 0}, {0, 0}}) {
+                BlockPos b = inside(a, fc, offsets[0], offsets[1]);
+                int x = b.getX() + (offsets[0] == 0 ? fc.sideX().dx : 0);
+                int z = b.getZ() + (offsets[1] == 0 ? fc.sideZ().dz : 0);
+                var hit = Alias.resolve(a, x, z);
+                if (hit != null) destinations.add(new net.minecraft.world.level.ChunkPos(hit.x() >> 4, hit.z() >> 4));
+            }
+        }
+        awaitDestinations(helper, destinations);
+    }
+
+    private static void awaitDestinations(GameTestHelper helper, java.util.Set<net.minecraft.world.level.ChunkPos> destinations) {
+        var level = helper.getLevel();
+        var source = level.getChunkSource();
+        boolean ready = true;
+        for (var chunk : destinations) {
+            source.addRegionTicket(Seam.CROSSING_TICKET, chunk, 2, chunk);
+            if (!level.areEntitiesLoaded(chunk.toLong())
+                    || !source.chunkMap.getDistanceManager().inEntityTickingRange(chunk.toLong())) ready = false;
+        }
+        if (!ready) {
+            helper.runAfterDelay(1, () -> awaitDestinations(helper, destinations));
+            return;
+        }
         Report r = new Report("entitiesCrossEdgesAndCorners");
-        ServerLevel level = helper.getLevel();
         Atlas a = atlas();
         for (FaceCorner fc : faceCorners(a)) {
             for (String how : new String[]{"x", "z", "diagonal"}) {

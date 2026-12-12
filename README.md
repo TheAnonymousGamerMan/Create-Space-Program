@@ -901,6 +901,10 @@ Round worlds are pregenerated in the background (`planet/Pregen`).
   10:1 along:sideways, fading out by 5:1) and its hold closes 6x the angle a second near the target
   (2x otherwise), so the sideways part is cancelled early with a small lean. With the server's `diagnostics` setting on, each tick of an auto burn is
   logged (`[auto burn]`, at most 120 lines; off by default).
+  The start rounds to the nearest server tick. The final pulse can go below 2% throttle to
+  avoid overshooting, allowing for drag that helped on the previous tick. If it overshoots,
+  the ship turns to correct the remaining velocity until the error is within 0.02 m/s.
+  Run `/spacemod test autoburn` to check a 6 m/s upward maneuver.
 
 ### Gravity on foot (Dec 8)
 - **Near the ground** every round world gives its full surface gravity up to 48 blocks above the

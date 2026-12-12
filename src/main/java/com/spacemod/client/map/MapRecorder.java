@@ -74,6 +74,7 @@ public final class MapRecorder {
         if (!t.equals(lastDescription)) {
             boolean sameView = lastDescription != null && lastDescription.home().equals(t.home())
                     && lastDescription.r() == t.r() && lastDescription.tx() == t.tx() && lastDescription.tz() == t.tz()
+                    && lastDescription.cornerX() == t.cornerX() && lastDescription.cornerZ() == t.cornerZ()
                     && lastDescription.divider() == t.divider();
             if (!sameView) describedSince = System.currentTimeMillis();
             lastDescription = t;

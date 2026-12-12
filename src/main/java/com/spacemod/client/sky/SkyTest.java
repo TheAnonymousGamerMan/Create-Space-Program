@@ -56,6 +56,39 @@ public final class SkyTest {
             lines.add(row);
         }
         if (checked == 0) problems.add("no dimension types of the mod found in your game");
+        var planet = com.spacemod.planet.Planets.round(mc.level.dimension());
+        if (planet != null) {
+            var seams = com.spacemod.planet.SeamChecks.run(com.spacemod.planet.Atlas.of(planet.circumference()));
+            lines.add(String.format("Seams: max sky turn %.4f deg over 0.02 blocks, %d chunk samples, %d missing, %d remapped at face switches",
+                    seams.maxTurn(), seams.samples(), seams.missing(), seams.remapped()));
+            if (!seams.passed()) problems.add("seam orientation or chunk placement changed unexpectedly");
+            if (mc.player != null) {
+                int cx = mc.player.getBlockX() >> 4, cz = mc.player.getBlockZ() >> 4;
+                int radius = Math.min(3, Math.max(1, mc.options.getEffectiveRenderDistance() - 1));
+                int loaded = 0, total = 0;
+                for (int x = cx - radius; x <= cx + radius; x++) {
+                    for (int z = cz - radius; z <= cz + radius; z++) {
+                        total++;
+                        if (com.spacemod.client.map.MapColours.loaded(mc.level, x, z)) loaded++;
+                    }
+                }
+                var pos = com.spacemod.client.SpaceModClient.mapPosition();
+                var sky = LocalSky.get(mc.getTimer().getGameTimeDeltaPartialTick(true));
+                lines.add(String.format("Live client chunks around [%d,%d]: %d/%d loaded", cx, cz, loaded, total));
+                var coverage = com.spacemod.client.ChunkWatchClient.coverage(mc);
+                lines.add(String.format("Live render distance %d: %d/%d loaded, %d missing",
+                        coverage.radius(), coverage.loaded(), coverage.total(), coverage.total() - coverage.loaded()));
+                if (loaded < total) problems.add("nearby chunks missing, retry after terrain finishes loading");
+                if (pos == null) problems.add("no fresh player position");
+                else if (sky != null) {
+                    double nx = sky.axes().x().y(), nz = sky.axes().z().y();
+                    double diff = Math.toDegrees(Math.atan2(nx * pos.northZ() - nz * pos.northX(),
+                            nx * pos.northX() + nz * pos.northZ()));
+                    lines.add(String.format("Live face %s, map %.4f / %.4f deg, camera vs map north %.3f deg",
+                            pos.face(), pos.lat(), pos.lon(), diff));
+                }
+            }
+        }
         // where you are
         var here = mc.level.dimension();
         boolean round = com.spacemod.planet.Planets.round(here) != null || here.location().equals(com.spacemod.SpaceMod.id("space"));

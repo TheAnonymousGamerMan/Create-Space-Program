@@ -3,6 +3,7 @@ package com.spacemod.flight;
 import com.spacemod.SpaceMod;
 import com.spacemod.compat.SableAdapter;
 import com.spacemod.content.FlightComputerBlockEntity;
+import com.spacemod.orbit.AutoBurnControl;
 import com.spacemod.orbit.D3;
 import com.spacemod.orbit.FlightStep;
 import com.spacemod.orbit.Kepler;
@@ -628,18 +629,24 @@ public final class Flight {
         if (!c.hasFuel) c.maxAccel = 0.0; // out of Rocket Fuel: the engines can't fire (Dec 11)
 
         // applied delta-v: this tick's velocity change beyond a free coast from the previous tick
+        c.burnAssist = 0;
         if (c.nodeActive && thrusted && c.guidePrev != null && Math.abs(t - c.guidePrevTime - 0.05) < 1e-6) {
             D3 coast = Kepler.propagate(mu, c.guidePrev.r(), c.guidePrev.v(), t - c.guidePrevTime).v();
-            c.nodeApplied = c.nodeApplied.add(c.latest.v().sub(coast));
+            D3 measured = c.latest.v().sub(coast);
+            c.nodeApplied = c.nodeApplied.add(measured);
+            // During descent, drag can add upward velocity even on the final powered tick.
+            if (c.autoBurning && c.headingInertial != null && c.mass > 0)
+                c.burnAssist = AutoBurnControl.assist(measured.dot(c.headingInertial),
+                        c.impulseThisTick / c.mass, c.dragAccel);
         }
         c.guidePrev = c.latest;
         c.guidePrevTime = t;
-        // the burn is done once what is left is under 0.1 m/s or points back the other way (overshot):
-        // remove the node (which also turns a MANEUVER hold off)
-        if (c.nodeActive && c.nodeApplied.length() > 0.05) {
+        // Manual burns finish on crossing the target. Automatic burns can turn and correct.
+        if (c.nodeActive) {
             D3 rem = c.nodeDv.sub(c.nodeApplied);
-            // by hand within 0.1 m/s; the auto burn trims its last tick to what is left, so within 0.02
-            if (rem.length() < (c.autoBurn ? 0.02 : 0.1) || rem.dot(c.nodeDv) <= 0) {
+            boolean done = c.autoBurn ? AutoBurnControl.finished(rem)
+                    : c.nodeApplied.length() > 0.05 && (rem.length() < 0.1 || rem.dot(c.nodeDv) <= 0);
+            if (done) {
                 SpaceMod.LOGGER.info("[flight] ship {}: maneuver done ({} of {} m/s applied, {} m/s off), node removed{}",
                         shortId(ship), String.format("%.2f", c.nodeApplied.length()), String.format("%.2f", c.nodeDv.length()),
                         String.format("%.3f", rem.length()), c.autoBurn ? " (auto burn)" : "");
@@ -715,7 +722,7 @@ public final class Flight {
             D3 rem = c.nodeDv.sub(c.nodeApplied);
             // nearly done: keep pointing where the burn was going rather than chasing noise (by hand);
             // the auto burn chases what is left down to its 0.02 finish, trimming the sideways part (Dec 11)
-            if (rem.length() < (c.autoBurn ? 0.02 : 0.05)) rem = c.nodeDv;
+            if (rem.length() < (c.autoBurn ? AutoBurnControl.TOLERANCE : 0.05)) rem = c.nodeDv;
             else if (c.autoBurn && c.nodeDv.length() > 1e-6) {
                 // auto burn (Dec 11): while plenty is left along the node, aim past the sideways part
                 // (count it twice) so it is cancelled early, while that takes only a small lean; near the
@@ -787,8 +794,6 @@ public final class Flight {
 
     // ------------------------------------------------------------------ auto burn (Dec 5)
 
-    /** Ticks are 0.05 s: the last tick of an auto burn gives only what is left. */
-    private static final double TICK = 0.05;
     /** Turned to the node within this before the burn starts (deg); during it, it pauses past AUTO_PAUSE_DEG. */
     private static final double AUTO_START_DEG = 1.5, AUTO_PAUSE_DEG = 6.0, AUTO_TAIL_DEG = 25.0;
 
@@ -807,9 +812,9 @@ public final class Flight {
             return;
         }
         c.hold = Craft.Hold.MANEUVER;
-        double left = c.nodeDv.sub(c.nodeApplied).length(), a = c.maxAccel;
-        double start = c.nodeTime - 0.5 * left / a;
-        if (!c.autoBurning && t < start) { c.throttle = 0; c.autoState = 1; return; }
+        D3 remaining = c.nodeDv.sub(c.nodeApplied);
+        double left = remaining.length(), a = c.maxAccel;
+        if (!c.autoBurning && !AutoBurnControl.due(c.nodeTime - t, left, a)) { c.throttle = 0; c.autoState = 1; return; }
         double err = c.holdErrorDeg;
         // the tail (what is left under half a second at full thrust, Dec 11): the throttle goes by the part
         // of what is left along where the engine points, and it fires up to AUTO_TAIL_DEG off. Firing that
@@ -824,10 +829,7 @@ public final class Flight {
         if (!c.autoBurning) c.autoStartT = t;
         c.autoBurning = true;
         c.autoState = 3;
-        double along = tail ? left * Math.cos(Math.toRadians(err)) : left; // in the tail: only the part along the engine
-        double th = Math.max(0.02, Math.min(1.0, along / (a * 0.5))); // ease off over the last half second
-        if (along <= Math.min(0.05, a * TICK)) th = Math.min(1.0, along / (a * TICK)); // the last tick: exactly what is left
-        c.throttle = th;
+        c.throttle = AutoBurnControl.throttle(remaining, c.headingInertial, a, c.burnAssist);
     }
 
     /**
@@ -849,7 +851,7 @@ public final class Flight {
                 break;
             }
         SpaceMod.LOGGER.info("[auto burn] {} t-node {} | state {} throttle {} | error {} deg | left {} (sideways {}) m/s | turn {} {} {} | thrust axis {} | maxAccel {}{}",
-                shortId(ship), String.format("%.2f", t - c.nodeTime), c.autoState, String.format("%.2f", c.throttle),
+                shortId(ship), String.format("%.2f", t - c.nodeTime), c.autoState, String.format("%.5f", c.throttle),
                 String.format("%.1f", c.holdErrorDeg), String.format("%.3f", rem.length()), String.format("%.3f", side.length()),
                 String.format("%.2f", c.turnX), String.format("%.2f", c.turnY), String.format("%.2f", c.turnZ),
                 c.thrustLocal == null ? "none" : String.format("%.3f %.3f %.3f", c.thrustLocal.x(), c.thrustLocal.y(), c.thrustLocal.z()),

@@ -23,6 +23,20 @@ public final class ChunkWatchClient {
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> tick());
     }
 
+    public record Coverage(int radius, int loaded, int total) {}
+
+    public static Coverage coverage(Minecraft mc) {
+        int rd = mc.options.getEffectiveRenderDistance();
+        int cx = mc.player.chunkPosition().x, cz = mc.player.chunkPosition().z;
+        int in = 0, have = 0;
+        for (int x = -rd; x <= rd; x++) for (int z = -rd; z <= rd; z++) {
+            if (x * x + z * z > rd * rd) continue;
+            in++;
+            if (mc.level.getChunkSource().hasChunk(cx + x, cz + z)) have++;
+        }
+        return new Coverage(rd, have, in);
+    }
+
     private static void tick() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) { last = null; return; }
@@ -35,16 +49,9 @@ public final class ChunkWatchClient {
         }
         if (ticks % 100 != 50 || speed <= 30 || Planets.round(mc.level.dimension()) == null) return;
         try {
-            int rd = mc.options.getEffectiveRenderDistance();
-            int cx = mc.player.chunkPosition().x, cz = mc.player.chunkPosition().z;
-            int in = 0, have = 0;
-            for (int x = -rd; x <= rd; x++) for (int z = -rd; z <= rd; z++) {
-                if (x * x + z * z > rd * rd) continue;
-                in++;
-                if (mc.level.getChunkSource().hasChunk(cx + x, cz + z)) have++;
-            }
+            var coverage = coverage(mc);
             SpaceMod.LOGGER.info("[chunks] client: {} m/s, render distance {}: has {} of {} chunks around it | {} | fps {}",
-                    Math.round(speed), rd, have, in, mc.levelRenderer.getSectionStatistics(), mc.getFps());
+                    Math.round(speed), coverage.radius(), coverage.loaded(), coverage.total(), mc.levelRenderer.getSectionStatistics(), mc.getFps());
         } catch (RuntimeException ex) {
             SpaceMod.LOGGER.info("[chunks] client report failed: {}", ex.toString());
         }

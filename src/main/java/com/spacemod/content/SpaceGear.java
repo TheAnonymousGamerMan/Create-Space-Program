@@ -23,6 +23,8 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.registries.DeferredItem;
 
+import top.theillusivec4.curios.api.CuriosApi;
+
 import java.util.EnumMap;
 import java.util.List;
 
@@ -66,11 +68,11 @@ public final class SpaceGear {
     public static boolean wearing(LivingEntity e, Item item) {
         for (EquipmentSlot s : EquipmentSlot.values())
             if (s.isArmor() && e.getItemBySlot(s).is(item)) return true;
-        try {
-            return top.theillusivec4.curios.api.CuriosApi.getCuriosInventory(e).map(h -> h.isEquipped(item)).orElse(false);
-        } catch (Throwable notThere) { // Curios missing or not ready: armour slots only
-            return false;
-        }
+        // Curios caches isEquipped(Item) for the entire tick, even across equipment changes.
+        // The predicate overload reads active, non-cosmetic slots on every call.
+        return CuriosApi.getCuriosInventory(e)
+                .map(inv -> inv.isEquipped(stack -> stack.is(item)))
+                .orElse(false);
     }
 
     public static boolean wearingSuit(LivingEntity e) {

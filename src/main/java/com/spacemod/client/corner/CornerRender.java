@@ -139,8 +139,11 @@ public final class CornerRender {
         Minecraft mc = Minecraft.getInstance();
         if (active != wasActive) {
             wasActive = active;
-            mc.levelRenderer.needsUpdate(); // visible sections differ with and without the fan
-            remeshEdges(mc, view != null ? view : lastView);
+            // refreshVisibility handles activation, including the first edge rebuild.
+            if (!active) {
+                mc.levelRenderer.needsUpdate();
+                remeshEdges(mc, lastView);
+            }
         }
         if (view != null) lastView = view;
         refreshVisibility(mc);
@@ -195,10 +198,16 @@ public final class CornerRender {
     private static void remeshEdges(Minecraft mc, @Nullable CornerFan.View v) {
         if (v == null || mc.level == null) return;
         int ax = (int) Math.round(v.apexX()), az = (int) Math.round(v.apexZ()), len = 112;
-        int minY = mc.level.getMinBuildHeight(), maxY = mc.level.getMaxBuildHeight() - 1;
         int x1 = ax + v.gapX() * len, z1 = az + v.gapZ() * len;
-        mc.levelRenderer.setBlocksDirty(Math.min(ax, x1) - 1, minY, az - 1, Math.max(ax, x1) + 1, maxY, az + 1);
-        mc.levelRenderer.setBlocksDirty(ax - 1, minY, Math.min(az, z1) - 1, ax + 1, maxY, Math.max(az, z1) + 1);
+        // setBlocksDirty loops over every block and expands its box by one.
+        // Mark exactly the same section columns once, including that padding.
+        for (int x = (Math.min(ax, x1) - 2) >> 4; x <= (Math.max(ax, x1) + 2) >> 4; x++) {
+            for (int z = (Math.min(az, z1) - 2) >> 4; z <= (Math.max(az, z1) + 2) >> 4; z++) {
+                if (x != (ax >> 4) && x != (ax >> 4) - 1 && z != (az >> 4) && z != (az >> 4) - 1) continue;
+                for (int y = mc.level.getMinSection(); y < mc.level.getMaxSection(); y++)
+                    mc.levelRenderer.setSectionDirty(x, y, z);
+            }
+        }
     }
 
     /**
@@ -214,12 +223,14 @@ public final class CornerRender {
         boolean alongX = (dz == 0 || dz == -1) && Integer.signum(dx) * v.gapX() >= 0; // next to the x-ray
         boolean alongZ = (dx == 0 || dx == -1) && Integer.signum(dz) * v.gapZ() >= 0; // next to the z-ray
         if (alongX) {
-            int d = Math.abs(dx) + 1, z = az + v.gapZ() * d;
-            mc.levelRenderer.setBlocksDirty(ax - 2, y - 1, Math.min(z, az) - 1, ax + 1, y + 1, Math.max(z, az) + 1);
+            // Rotate the block centre just as GapMirror does. Only its counterpart
+            // and direct neighbours need rebuilding, not every block back to the apex.
+            int z = az + (int) Math.floor(v.gapZ() * Math.abs(dx + 0.5));
+            mc.levelRenderer.setBlocksDirty(ax - 2, y - 1, z - 1, ax + 1, y + 1, z + 1);
         }
         if (alongZ) {
-            int d = Math.abs(dz) + 1, x = ax + v.gapX() * d;
-            mc.levelRenderer.setBlocksDirty(Math.min(x, ax) - 1, y - 1, az - 2, Math.max(x, ax) + 1, y + 1, az + 1);
+            int x = ax + (int) Math.floor(v.gapX() * Math.abs(dz + 0.5));
+            mc.levelRenderer.setBlocksDirty(x - 1, y - 1, az - 2, x + 1, y + 1, az + 1);
         }
     }
 
@@ -338,12 +349,46 @@ public final class CornerRender {
         }
     }
 
-    /**
-     * Bounding box of where a client box is drawn (for frustum culling), or null if it is all in
-     * the gap quadrant (never drawn). Samples a 3x3 grid and pads for the curve between samples.
-     */
+    // The corner warp is horizontal. A column's vertical sections share its
+    // footprint, but must still be curved and tested separately at their own Y.
+    // The occlusion graph also asks from a worker thread.
+    private static final class Columns {
+        CornerFan.View view;
+        CornerFan profile;
+        final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<AABB> bounds =
+                new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>(1024);
+    }
+    private static final ThreadLocal<Columns> COLUMNS = ThreadLocal.withInitial(Columns::new);
+
     @Nullable
     public static AABB drawnBox(CornerFan.View v, AABB box) {
+        CornerFan profile = fan;
+        if (box.maxX - box.minX != 16 || box.maxZ - box.minZ != 16
+                || box.minX % 16 != 0 || box.minZ % 16 != 0) return footprint(profile, v, box);
+        // Section and apex boundaries are chunk aligned. Reject the hidden
+        // quadrant before sampling its vertices, including shared edge lines.
+        if (CornerFan.inGap(v, box.minX + 8, box.minZ + 8)) return null;
+        Columns cache = COLUMNS.get();
+        if (cache.view != v || cache.profile != profile) {
+            cache.bounds.clear();
+            cache.view = v;
+            cache.profile = profile;
+        }
+        long key = net.minecraft.world.level.ChunkPos.asLong((int) box.minX >> 4, (int) box.minZ >> 4);
+        AABB flat = cache.bounds.get(key);
+        if (flat == null) {
+            flat = footprint(profile, v, box);
+            if (flat != null) cache.bounds.put(key, flat);
+            return flat;
+        }
+        if (flat.minX == box.minX && flat.maxX == box.maxX && flat.minZ == box.minZ && flat.maxZ == box.maxZ)
+            return box;
+        return new AABB(flat.minX, box.minY, flat.minZ, flat.maxX, box.maxY, flat.maxZ);
+    }
+
+    /** Sample a 5x5 grid and pad for the curve between samples. */
+    @Nullable
+    static AABB footprint(CornerFan fan, CornerFan.View v, AABB box) {
         // fast path: all four corners in the player's undistorted sector (most sections), and
         // the box not reaching round the corner point
         boolean apexInside = box.minX <= v.apexX() && v.apexX() <= box.maxX && box.minZ <= v.apexZ() && v.apexZ() <= box.maxZ;

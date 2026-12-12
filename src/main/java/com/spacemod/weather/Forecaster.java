@@ -50,10 +50,11 @@ public final class Forecaster {
         long seed = f.seed;
         perturb(g, f, new java.util.SplittableRandom(seed ^ 0x0B5E77EDL));
         List<Frame> frames = new ArrayList<>();
+        WeatherSim.Terrain terrain = WeatherSim.terrain(g, st);
         int li = 0;
         int steps = (int) Math.round(LEADS[LEADS.length - 1] / DT);
         for (int i = 1; i <= steps; i++) {
-            WeatherSim.step(g, st, f, sunAt.apply(i * DT), DT, prm);
+            WeatherSim.step(g, st, f, sunAt.apply(i * DT), DT, prm, terrain);
             double lead = i * DT;
             if (li < LEADS.length && Math.abs(lead - LEADS[li]) < DT / 2) {
                 frames.add(new Frame(LEADS[li], live.time + LEADS[li], f.copy()));

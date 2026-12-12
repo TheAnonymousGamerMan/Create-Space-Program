@@ -112,6 +112,7 @@ public final class Weather {
     @Nullable WeatherNet.Forecast forecastPacket;
     @Nullable Future<Object[]> forecastJob;
     int forecastsMade;
+    private double forecastSetupMs;
 
     /** The current state's packed snapshot fields (see WeatherNet.pack); null until packed. */
     @Nullable byte[] packed;
@@ -242,8 +243,8 @@ public final class Weather {
                 forecast = (Forecaster.Forecast) out[0];
                 forecastPacket = (WeatherNet.Forecast) out[1];
                 forecastsMade++;
-                SpaceMod.LOGGER.info("[weather] {}: forecast issued for weather hour {} (+{} h) in {} ms, {} bytes per request",
-                        planet.name(), String.format("%.1f", forecast.issueTime()), ForecastChecks.leads(), String.format("%.0f", forecast.makeMs()), forecastBytes(forecastPacket));
+                SpaceMod.LOGGER.info("[weather] {}: forecast issued for weather hour {} (+{} h), {} ms background simulation, {} ms server setup, {} bytes per request",
+                        planet.name(), String.format("%.1f", forecast.issueTime()), ForecastChecks.leads(), String.format("%.0f", forecast.makeMs()), String.format("%.2f", forecastSetupMs), forecastBytes(forecastPacket));
             } catch (Exception e) {
                 SpaceMod.LOGGER.warn("[weather] forecast failed: {}", e.toString());
             }
@@ -257,6 +258,7 @@ public final class Weather {
 
     /** Starts a forecast from the current state (a copy; the live state and its random numbers are never touched). */
     void startForecast(long now) {
+        long begin = System.nanoTime();
         WeatherSim.State from = state.copy();
         from.forced.clear();
         for (WeatherSim.Forced f : forced) from.forced.add(f.copy());
@@ -284,6 +286,7 @@ public final class Weather {
             }
             return new Object[]{f, new WeatherNet.Forecast(dim, g.n, u, f.issueTime(), frames)};
         });
+        forecastSetupMs = (System.nanoTime() - begin) / 1e6;
     }
 
     private static int forecastBytes(WeatherNet.Forecast p) {

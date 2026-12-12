@@ -13,8 +13,8 @@ import com.spacemod.planet.CubeSphere.V3;
  * directions of client +X, up and client +Z at the point under the camera.
  *
  * The rows come from where small steps along client +X / +Z land on the sphere (through the
- * chart, i.e. exactly as the client's chunks are laid out, including turned faces), squared up
- * by a 2D polar decomposition because the grid is slightly sheared away from face centres. The
+ * chart, including turned faces). Near an edge, favour the tangent running along it, which
+ * agrees on both faces. Away from edges give the two grid directions equal weight. The
  * flat world lands on the sphere mirrored, so A is a reflection (det -1); that is correct for
  * positions (it is what the world does), only triangle winding flips.
  */
@@ -48,11 +48,42 @@ public final class GlobeFrame {
                 .add(sphere.point(f, m.x(cx, cz - STEP), m.z(cx, cz - STEP)).scale(-1));
         V3 a = tx.add(under.scale(-tx.dot(under))).normalize();
         V3 b = tz.add(under.scale(-tz.dot(under))).normalize();
-        V3 sum = a.add(b).normalize(), dif = a.add(b.scale(-1)).normalize();
-        double k = Math.sqrt(0.5);
-        V3 ax = sum.add(dif).scale(k);
-        V3 az = sum.add(dif.scale(-1)).scale(k);
+        // The perpendicular grid lines kink at the edge. Fade their influence to zero
+        // before crossing, swapping weights when the chart turns the face by 90 degrees.
+        double x = m.x(cx, cz), z = m.z(cx, cz);
+        double wx = weight(sphere.u(f, x)), wz = weight(sphere.v(f, z));
+        if ((m.r & 1) != 0) {
+            double tmp = wx;
+            wx = wz;
+            wz = tmp;
+        }
+        if (wx + wz < 1e-14) wx = wz = 1; // exactly at the vertex
+        V3 ax = a.scale(wx).add(b.cross(under).scale(wz)).normalize();
+        V3 az = under.cross(ax).normalize();
         return new Axes(ax, under, az, under);
+    }
+
+    /**
+     * Three faces meet at a vertex and there is no unique horizontal direction there.
+     * Carry the last heading onto the new tangent plane and limit excess twist per block.
+     * A stationary player keeps their heading, while a teleport starts a fresh frame.
+     */
+    public static Axes follow(Axes previous, Axes target, double distance) {
+        if (previous == null || !(distance < 48) || previous.up.dot(target.up) < 0.9) return target;
+        V3 up = target.up;
+        V3 x = previous.x.add(up.scale(-previous.x.dot(up))).normalize();
+        V3 z = up.cross(x);
+        double angle = Math.atan2(target.x.dot(z), target.x.dot(x));
+        double limit = Math.toRadians(2 * distance);
+        if (Math.abs(angle) <= limit) return target;
+        double step = Math.copySign(limit, angle);
+        V3 next = x.scale(Math.cos(step)).add(z.scale(Math.sin(step)));
+        return new Axes(next, up, up.cross(next), target.under);
+    }
+
+    private static double weight(double coordinate) {
+        double d = Math.clamp(8 * (1 - Math.abs(coordinate)), 0, 1);
+        return d * d * (3 - 2 * d);
     }
 
 }

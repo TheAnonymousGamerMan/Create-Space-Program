@@ -3,6 +3,7 @@ package com.spacemod.client.corner;
 import com.mojang.blaze3d.shaders.Uniform;
 import com.spacemod.planet.CornerFan;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderInstance;
 import org.lwjgl.opengl.GL20;
 
@@ -13,11 +14,40 @@ public final class FanUniforms {
     private FanUniforms() {}
 
     private static final Int2ObjectOpenHashMap<int[]> LOCATIONS = new Int2ObjectOpenHashMap<>();
-    private static final String[] NAMES = {"SmOn", "SmApex", "SmGap", "SmA0", "SmK", "SmEye", "SmPlain", "SmModel", "SmModelInv", "SmProj", "SmProjInv", "SmView", "SmViewInv", "SmCurve", "SmFade", "SmDark"};
+    private static final String[] NAMES = {"SmOn", "SmApex", "SmGap", "SmA0", "SmK", "SmAngles", "SmPlain", "SmModel", "SmModelInv", "SmProj", "SmProjInv", "SmView", "SmViewInv", "SmCurve", "SmFade", "SmDark", "SmSwapCutout"};
     private static final org.joml.Matrix4f PROJ_INV = new org.joml.Matrix4f(), VIEW_INV = new org.joml.Matrix4f();
     private static final org.joml.Matrix4f MV = new org.joml.Matrix4f(), MODEL = new org.joml.Matrix4f(), MODEL_INV = new org.joml.Matrix4f();
+    private static CornerFan.View angleView;
+    private static float gapEnd, realEye, clientEye;
     private static final float[] TMP = new float[16];
     private static final java.util.Set<String> LOGGED = new java.util.HashSet<>();
+
+    public static void relinked(int program) {
+        LOCATIONS.remove(program);
+    }
+
+    // Vanilla cutout and cutout_mipped share a vertex format, vertex source,
+    // samplers and uniforms. Only their alpha thresholds differ. Keep the layer's
+    // textures and mipmapping, even if one program lost the planet transform.
+    public static ShaderInstance terrainShader(ShaderInstance shader) {
+        if (shader == null || !CornerRender.inLevel
+                || !(CornerRender.active || com.spacemod.client.globe.Curvature.on())) return shader;
+        boolean mipped = shader == GameRenderer.getRendertypeCutoutMippedShader();
+        if (!mipped && shader != GameRenderer.getRendertypeCutoutShader()) return shader;
+        if (hasTransform(shader)) return shader;
+        ShaderInstance other = mipped ? GameRenderer.getRendertypeCutoutShader()
+                : GameRenderer.getRendertypeCutoutMippedShader();
+        if (other == null || !hasTransform(other) || locations(other.getId())[16] < 0) return shader;
+        if (LOGGED.add("fallback/" + shader.getName()))
+            com.spacemod.SpaceMod.LOGGER.warn("[spacemod corners] {} lost its terrain transform, using {} for this layer",
+                    shader.getName(), other.getName());
+        return other;
+    }
+
+    private static boolean hasTransform(ShaderInstance shader) {
+        int[] loc = locations(shader.getId());
+        return loc[0] >= 0 && loc[13] >= 0;
+    }
 
     /** Called right after a shader is applied (its program is bound). */
     public static void afterApply(ShaderInstance shader) {
@@ -30,6 +60,15 @@ public final class FanUniforms {
         CornerFan.View v = CornerRender.view;
         boolean corners = CornerRender.active && CornerRender.inLevel && v != null;
         boolean curve = CornerRender.inLevel && com.spacemod.client.globe.Curvature.on();
+        if (loc[16] >= 0) {
+            // The section renderer uses the substitute locally. RenderSystem
+            // still identifies the requested layer, including its alpha cutoff.
+            ShaderInstance requested = com.mojang.blaze3d.systems.RenderSystem.getShader();
+            boolean swap = CornerRender.inLevel && requested != null && requested != shader
+                    && (requested == GameRenderer.getRendertypeCutoutMippedShader()
+                    || requested == GameRenderer.getRendertypeCutoutShader());
+            GL20.glUniform1f(loc[16], swap ? 1f : 0f);
+        }
         int kind = corners || curve ? model(shader.MODEL_VIEW_MATRIX) : 0;
         upload(loc, kind, corners);
         if (kind == 2 && LOGGED.size() < 40 && LOGGED.add(shader.getName())) {
@@ -93,7 +132,13 @@ public final class FanUniforms {
             GL20.glUniform2f(loc[2], v.gapX(), v.gapZ());
             GL20.glUniform1f(loc[3], (float) fan.a0);
             GL20.glUniform1f(loc[4], (float) ((Math.PI / 2) / (CornerFan.BACK - fan.a0)));
-            GL20.glUniform2f(loc[5], (float) (v.eyeX() - CornerRender.camX), (float) (v.eyeZ() - CornerRender.camZ));
+            if (angleView != v) {
+                gapEnd = (float) v.gapEnd();
+                realEye = (float) CornerFan.realAngle(v, v.eyeX(), v.eyeZ());
+                clientEye = (float) Math.atan2(v.eyeZ() - v.apexZ(), v.eyeX() - v.apexX());
+                angleView = v;
+            }
+            GL20.glUniform3f(loc[5], gapEnd, realEye, clientEye);
         }
         GL20.glUniform1i(loc[6], fan0 && kind == 1 ? 1 : 0);
         GL20.glUniformMatrix4fv(loc[7], false, MODEL.get(TMP));
@@ -150,5 +195,7 @@ public final class FanUniforms {
     /** Programs are recreated on resource reload. */
     public static void clear() {
         LOCATIONS.clear();
+        LOGGED.clear();
+        UNBENT.clear();
     }
 }

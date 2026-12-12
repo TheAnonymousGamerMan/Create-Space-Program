@@ -65,16 +65,84 @@ public final class ChunkRotation {
         return PacketCopy.copyWith(orig, "x", cx, "z", cz, "chunkData", data, "lightData", light);
     }
 
-    static ClientboundLevelChunkPacketData chunkData(ClientboundLevelChunkPacketData d, LevelChunk src, int q) {
-        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+    // The divider can revisit the same chunk several times per second. Cache only
+    // packed section data, never lighting, block entities, heightmaps or coordinates.
+    private record Key(long chunk, int turns) {}
+    private record Packed(byte[] original, byte[] turned) {
+        int weight() { return original.length + turned.length; }
+    }
+    private static final class RotationCache {
+        final java.util.LinkedHashMap<Key, Packed> packets = new java.util.LinkedHashMap<>(256, .75f, true);
+        java.lang.ref.WeakReference<net.minecraft.world.level.Level> level = new java.lang.ref.WeakReference<>(null);
+        int bytes;
+        long hits, misses;
+
+        byte[] rotate(ClientboundLevelChunkPacketData packet, LevelChunk chunk, int turns) {
+            if (level.get() != chunk.getLevel()) {
+                packets.clear();
+                bytes = 0;
+                level = new java.lang.ref.WeakReference<>(chunk.getLevel());
+            }
+            var key = new Key(chunk.getPos().toLong(), turns);
+            byte[] input = (byte[]) PacketCopy.get(packet, "buffer");
+            Packed old = packets.get(key);
+            // Compare the complete vanilla block and biome snapshot. An edit
+            // invalidates the entry even if the chunk did not unload.
+            if (old != null && java.util.Arrays.equals(input, old.original())) {
+                hits++;
+                return old.turned();
+            }
+            misses++;
+            byte[] output = rotateSections(chunk, turns, input.length);
+            Packed entry = new Packed(input.clone(), output);
+            packets.put(key, entry);
+            bytes += entry.weight() - (old == null ? 0 : old.weight());
+            while (bytes > 32 * 1024 * 1024 || packets.size() > 1024)
+                bytes -= packets.pollFirstEntry().getValue().weight();
+            return output;
+        }
+    }
+
+    private static final ThreadLocal<RotationCache> ROTATIONS = ThreadLocal.withInitial(RotationCache::new);
+    public static long cacheHits() { return ROTATIONS.get().hits; }
+    public static long cacheMisses() { return ROTATIONS.get().misses; }
+
+    private static byte[] rotateSections(LevelChunk src, int q, int expectedSize) {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer(expectedSize));
+        try {
+            writeSections(src, q, buf);
+            byte[] bytes = new byte[buf.readableBytes()];
+            buf.readBytes(bytes);
+            return bytes;
+        } finally {
+            buf.release();
+        }
+    }
+
+    private static void writeSections(LevelChunk src, int q, FriendlyByteBuf buf) {
         Rotation rot = rotation(q);
         Map<BlockState, BlockState> turned = new IdentityHashMap<>();
         for (LevelChunkSection s : src.getSections()) {
-            section(s, q, rot, turned).write(buf);
+            // A one-state, one-biome section is invariant if its state has no
+            // orientation. Keep the original palettes, counts and wire format.
+            BlockState first = s.getBlockState(0, 0, 0);
+            Holder<Biome> biome = s.getNoiseBiome(0, 0, 0);
+            boolean sameStates = !s.maybeHas(state -> state != first) && first.rotate(rot) == first;
+            boolean sameBiomes = !s.getBiomes().maybeHas(b -> b != biome);
+            if (sameStates && sameBiomes) {
+                s.write(buf);
+            } else {
+                // A biome boundary in an otherwise uniform section (often air)
+                // only needs 64 biome samples, not 4096 block rotations.
+                var states = sameStates ? s.getStates() : rotateStates(s, q, rot, turned);
+                var biomes = sameBiomes ? s.getBiomes() : rotateBiomes(s, q);
+                new LevelChunkSection(states, biomes).write(buf);
+            }
         }
-        byte[] bytes = new byte[buf.readableBytes()];
-        buf.readBytes(bytes);
-        buf.release();
+    }
+
+    static ClientboundLevelChunkPacketData chunkData(ClientboundLevelChunkPacketData d, LevelChunk src, int q) {
+        byte[] bytes = ROTATIONS.get().rotate(d, src, q);
 
         CompoundTag heightmaps = heightmaps((CompoundTag) PacketCopy.get(d, "heightmaps"), src.getHeight(), q);
 
@@ -89,17 +157,25 @@ public final class ChunkRotation {
         return PacketCopy.copyWith(d, "heightmaps", heightmaps, "buffer", bytes, "blockEntitiesData", turnedInfos);
     }
 
-    static LevelChunkSection section(LevelChunkSection s, int q, Rotation rot, Map<BlockState, BlockState> cache) {
+    private static PalettedContainer<BlockState> rotateStates(LevelChunkSection s, int q, Rotation rot, Map<BlockState, BlockState> cache) {
         PalettedContainer<BlockState> states = s.getStates().recreate();
         for (int y = 0; y < 16; y++) {
             for (int z = 0; z < 16; z++) {
                 for (int x = 0; x < 16; x++) {
                     BlockState st = s.getBlockState(x, y, z);
-                    BlockState t = cache.computeIfAbsent(st, b -> b.rotate(rot));
+                    BlockState t = cache.get(st);
+                    if (t == null) {
+                        t = st.rotate(rot);
+                        cache.put(st, t);
+                    }
                     states.getAndSetUnchecked(lx(q, x, z, 15), y, lz(q, x, z, 15), t);
                 }
             }
         }
+        return states;
+    }
+
+    private static PalettedContainer<Holder<Biome>> rotateBiomes(LevelChunkSection s, int q) {
         PalettedContainer<Holder<Biome>> biomes = s.getBiomes().recreate();
         for (int y = 0; y < 4; y++) {
             for (int z = 0; z < 4; z++) {
@@ -108,7 +184,7 @@ public final class ChunkRotation {
                 }
             }
         }
-        return new LevelChunkSection(states, biomes);
+        return biomes;
     }
 
     static CompoundTag heightmaps(CompoundTag in, int height, int q) {

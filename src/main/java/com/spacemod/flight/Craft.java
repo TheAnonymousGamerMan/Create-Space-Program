@@ -58,6 +58,7 @@ public final class Craft {
      * burn has started; autoState for the HUD: 0 off, 1 waiting for the node, 2 turning to it, 3 burning.
      */
     public boolean autoBurn, autoBurning;
+    double burnAssist; // estimated forward delta-v from drag over one powered tick
     public byte autoState;
     /** The last auto burn, for /spacemod test autoburn: when it started, the node's delta-v and how far off it ended (m/s). */
     public double autoStartT = Double.NaN, autoDoneDv = Double.NaN, autoDoneOff = Double.NaN;

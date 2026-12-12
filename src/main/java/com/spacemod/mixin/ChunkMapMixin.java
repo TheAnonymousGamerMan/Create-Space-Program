@@ -3,6 +3,7 @@ package com.spacemod.mixin;
 import com.spacemod.SpaceMod;
 import com.spacemod.planet.Planet;
 import com.spacemod.seam.Cell;
+import com.spacemod.seam.ChunkSwaps;
 import com.spacemod.seam.ChartTrackingView;
 import com.spacemod.seam.FoldableChunkTracker;
 import com.spacemod.seam.PacketFolding;
@@ -100,6 +101,9 @@ public abstract class ChunkMapMixin {
     private ChunkTrackingView spacemod$chartView(ChunkPos center, int viewDistance, ServerPlayer player) {
         PlayerView v = Seam.view(player);
         if (v == null) return ChunkTrackingView.of(center, viewDistance);
+        // Vanilla calls this every tick, even when neither the chart nor the player moved.
+        if (player.getChunkTrackingView() == v.current && !v.stale(viewDistance)
+                && v.ticketsCoverAll == com.spacemod.flight.SpaceTickets.isSuppressed(player)) return v.current;
         return v.build(viewDistance);
     }
 
@@ -140,7 +144,7 @@ public abstract class ChunkMapMixin {
         ChunkTrackingView old = player.getChunkTrackingView();
         if (!(view instanceof ChartTrackingView) && !(old instanceof ChartTrackingView)) return;
         ci.cancel();
-        if (player.level() != this.level) return;
+        if (player.level() != this.level || old == view) return;
         ChartTrackingView oldC = old instanceof ChartTrackingView c ? c : null;
         ChartTrackingView newC = view instanceof ChartTrackingView c ? c : null;
         PlayerView v = Seam.existingView(player);
@@ -151,23 +155,47 @@ public abstract class ChunkMapMixin {
                     ChunkPos.getX(newC.centerClient()), ChunkPos.getZ(newC.centerClient())));
         }
 
-        // 2. Client chunks that disappear or now show something else are forgotten.
+        // 2. Retire departing slots immediately. For a distant corner copy that
+        // already has a ready replacement, send the forget and full data together.
         LongSet resend = new LongOpenHashSet();
         int forgotten = 0, changed = 0, fresh = 0;
         if (oldC != null) {
+            boolean local = v != null && newC != null && ChunkSwaps.nearby(oldC.centerClient(), newC.centerClient())
+                    && (newC.cells().size() > newC.byCanonical().size() || oldC.cells().size() > oldC.byCanonical().size());
             for (Cell c : oldC.cells().values()) {
                 Cell n = newC == null ? null : newC.cells().get(c.clientChunk());
                 if (n == null || n.canonicalChunk() != c.canonicalChunk() || !n.clientToHome().equals(c.clientToHome())) {
+                    long slot = c.clientChunk();
+                    boolean queued = v != null && v.extraCopies.remove(slot);
+                    boolean held = v != null && v.swaps.waiting(slot);
+                    if (queued && !held) continue; // no copy ever delivered
+                    if (local && n != null && !ChunkSwaps.nearby(slot, newC.centerClient())
+                            && (held || !player.connection.chunkSender.isPending(c.canonicalChunk()))
+                            && level.getChunkSource().chunkMap.getChunkToSend(n.canonicalChunk()) != null) {
+                        v.swaps.defer(slot, player.tickCount);
+                        continue;
+                    }
+                    if (held) v.swaps.remove(slot);
                     PacketFolding.sendRaw(player, new ClientboundForgetLevelChunkPacket(new ChunkPos(c.clientChunk())));
                     forgotten++;
                 }
             }
         }
+        if (v != null && newC != null && v.swaps.size() != 0) {
+            v.swaps.flush(player.tickCount, newC.centerClient(), slot ->
+                    PacketFolding.sendRaw(player, new ClientboundForgetLevelChunkPacket(new ChunkPos(slot))));
+        }
         if (newC != null) {
             for (Cell n : newC.cells().values()) {
                 Cell c = oldC == null ? null : oldC.cells().get(n.clientChunk());
                 if (c == null || c.canonicalChunk() != n.canonicalChunk() || !c.clientToHome().equals(n.clientToHome())) {
-                    resend.add(n.canonicalChunk());
+                    long real = n.canonicalChunk();
+                    if (v != null && oldC != null && oldC.byCanonical().containsKey(real)
+                            && !player.connection.chunkSender.isPending(real)) {
+                        v.extraCopies.add(n.clientChunk());
+                    } else {
+                        resend.add(real);
+                    }
                     if (c == null) fresh++; else changed++;
                 }
             }
@@ -220,8 +248,14 @@ public abstract class ChunkMapMixin {
         int sim = this.level.getServer() == null ? 10 : this.level.getServer().getPlayerList().getSimulationDistance();
         int pcx = Math.floorDiv((int) Math.floor(v.clientX), 16), pcz = Math.floorDiv((int) Math.floor(v.clientZ), 16);
         if (view != null) {
+            // An identity cell can be on the far side of a face change from the
+            // server player. Hold it at FULL until vanilla owns the whole view.
+            boolean folded = view.cells().values().stream().anyMatch(c -> !c.isIdentity());
             for (Cell c : view.cells().values()) {
-                if (c.isIdentity() && !all) continue;
+                if (c.isIdentity() && !all) {
+                    if (folded) want.putIfAbsent(c.canonicalChunk(), 0);
+                    continue;
+                }
                 long cc = c.clientChunk();
                 int d = Math.max(Math.abs(ChunkPos.getX(cc) - pcx), Math.abs(ChunkPos.getZ(cc) - pcz));
                 int dist = d <= sim ? 2 : 1;
@@ -232,7 +266,7 @@ public abstract class ChunkMapMixin {
         for (var it = v.tickets.long2IntEntrySet().iterator(); it.hasNext(); ) {
             var e = it.next();
             long k = e.getLongKey();
-            int now = want.getOrDefault(k, 0);
+            int now = want.getOrDefault(k, -1);
             if (now != e.getIntValue()) {
                 source.removeRegionTicket(Seam.CHART_TICKET, new ChunkPos(k), e.getIntValue(), player.getId(), e.getIntValue() == 2);
                 it.remove();

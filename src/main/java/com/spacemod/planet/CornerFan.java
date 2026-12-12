@@ -108,7 +108,7 @@ public final class CornerFan {
      */
     public record View(double apexX, double apexZ, int gapX, int gapZ, double eyeX, double eyeZ) {
         /** Client polar angle of the gap's far edge (where real angle 0 starts). */
-        double gapEnd() {
+        public double gapEnd() {
             return Math.atan2(gapZ, gapX) + Math.PI / 4;
         }
     }

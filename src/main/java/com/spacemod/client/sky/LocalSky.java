@@ -48,6 +48,8 @@ public final class LocalSky {
     private static float cachePt = Float.NaN;
     private static double cacheX = Double.NaN, cacheY, cacheZ;
     private static GlobeFrame.Axes lastAxes;
+    private static TruePosition cachePosition;
+    private static double axesX, axesZ;
     private static ClientLevel axesLevel;
 
     @Nullable
@@ -60,16 +62,21 @@ public final class LocalSky {
         if (cam == null) return null;
         if (planet == null) return space(level, cam, partialTick);
         long gt = level.getGameTime();
-        if (cache != null && gt == cacheGameTime && partialTick == cachePt
+        TruePosition tp = TruePosition.fresh();
+        if (axesLevel == level && cachePosition == tp && cache != null && gt == cacheGameTime && partialTick == cachePt
                 && cam.x == cacheX && cam.y == cacheY && cam.z == cacheZ && cache.planet == planet) return cache;
         if (axesLevel != level) {
             lastAxes = null;
             axesLevel = level;
         }
         Atlas atlas = Atlas.of(planet.circumference());
-        TruePosition tp = TruePosition.fresh();
         Chart chart = tp == null ? null : tp.chart(atlas);
-        if (chart != null) lastAxes = GlobeFrame.at(chart, atlas.sphere(), cam.x, cam.z);
+        if (chart != null) {
+            lastAxes = GlobeFrame.follow(lastAxes, GlobeFrame.at(chart, atlas.sphere(), cam.x, cam.z),
+                    Math.hypot(cam.x - axesX, cam.z - axesZ));
+            axesX = cam.x;
+            axesZ = cam.z;
+        }
         if (lastAxes == null) return null;
         double t = Celestial.time(gt, partialTick) + offsetSeconds;
         // per planet: from the Moon, the Sun as the Moon sees it and the Overworld hanging still
@@ -101,6 +108,7 @@ public final class LocalSky {
         if (onSun) space = Math.max(0.0, Math.min(1.0, (cam.y - (level.getSeaLevel() + 200.0)) / 400.0));
         cache = new State(t, sun, moon, local, Celestial.moonPhase(t), space, lastAxes, height, planet,
                 false, cam.y, new double[]{0, 1, 0}, seen[3]);
+        cachePosition = tp;
         cacheGameTime = gt;
         cachePt = partialTick;
         cacheX = cam.x;

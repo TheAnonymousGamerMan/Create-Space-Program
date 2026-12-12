@@ -1,6 +1,15 @@
 package com.spacemod.mixin.client;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.spacemod.client.corner.CornerRender;
+import com.spacemod.client.corner.FanUniforms;
+import com.spacemod.seam.ChunkBudget;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.renderer.chunk.SectionRenderDispatcher.RenderSection;
+import net.minecraft.core.BlockPos;
+import java.util.Iterator;
+import java.util.List;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.renderer.GameRenderer;
@@ -20,6 +29,29 @@ public abstract class LevelRendererMixin {
     private void spacemod$fanBegin(DeltaTracker deltaTracker, boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer,
                                    LightTexture lightTexture, Matrix4f frustumMatrix, Matrix4f projectionMatrix, CallbackInfo ci) {
         CornerRender.beginFrame(camera, frustumMatrix, projectionMatrix);
+    }
+
+    @ModifyExpressionValue(method = "renderSectionLayer", at = @At(value = "INVOKE",
+            target = "Lcom/mojang/blaze3d/systems/RenderSystem;getShader()Lnet/minecraft/client/renderer/ShaderInstance;"))
+    private ShaderInstance spacemod$alignedTerrain(ShaderInstance shader) {
+        return FanUniforms.terrainShader(shader);
+    }
+
+    // Select before vanilla creates render regions and clears dirty flags.
+    // Leave immediate player edits, uploads and transparency sorting alone.
+    @Redirect(method = "compileSections", at = @At(value = "INVOKE",
+            target = "Ljava/util/List;iterator()Ljava/util/Iterator;"))
+    private Iterator<RenderSection> spacemod$meshQueue(List<RenderSection> dirty, Camera camera) {
+        if (dirty.isEmpty() || !(CornerRender.active || com.spacemod.client.globe.Curvature.on()))
+            return dirty.iterator();
+        var dispatcher = ((LevelRenderer) (Object) this).getSectionRenderDispatcher();
+        int count = ChunkBudget.meshes(dispatcher.getToBatchCount());
+        if (count == 0) return java.util.Collections.emptyIterator();
+        if (dirty.size() <= count) return dirty.iterator();
+        BlockPos eye = camera.getBlockPosition().offset(-8, -8, -8);
+        return com.google.common.collect.Ordering.from(java.util.Comparator
+                .comparingDouble((RenderSection section) -> eye.distSqr(section.getOrigin())))
+                .leastOf(dirty, count).iterator();
     }
 
     @Inject(method = "blockChanged", at = @At("HEAD"))
